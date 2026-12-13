@@ -182,14 +182,6 @@
 </div>
 
 <script>
-window.onerror = function(msg, url, line) {
-  const st = document.getElementById('status-text');
-  if (st) {
-    st.style.color = '#f85149';
-    st.innerText = 'Ошибка скрипта (стр. ' + line + '): ' + msg;
-  }
-};
-
 const statusEl = document.getElementById('status-text');
 const joinInput = document.getElementById('join-input');
 
@@ -398,7 +390,7 @@ const WEAPONS = {
   awp:    { name: 'Снайперская винтовка', dmg: 100, rate: 1.3, ammo: 5, reload: 2.4, auto: false }
 };
 let currentWeaponKey = 'deagle', activeSlot = 1, ammo = 7, isReloading = false;
-let isInspecting = false, inspectProgress = 0, drawProgress = 0, reloadProgress = 0, slashProgress = 0;
+let isInspecting = false, inspectProgress = 0, drawProgress = 0, slashProgress = 0;
 let boltKick = 0, muzzleFlashTimer = 0, lastShotTime = 0, isZoomed = false, canPlay = false;
 
 function rollWeaponKey() { const r = Math.random() * 100; return r < 10 ? 'awp' : (r < 50 ? 'ak47' : 'deagle'); }
@@ -765,13 +757,14 @@ function spawnImpactSparks(point) {
 const keys = {}; let mouseDownLeft = false;
 function setupControls() {
   window.addEventListener('keydown', e => {
-    keys[e.code] = true; if (!canPlay) return;
+    keys[e.code] = true;
+    if (!canPlay) return;
     if (e.code === 'Digit1' && activeSlot !== 1) { activeSlot = 1; isZoomed = false; drawProgress = 1.0; updateZoomVisual(); updateWeaponMesh(); updateHUD(); }
     if (e.code === 'Digit3' && activeSlot !== 3) { activeSlot = 3; isZoomed = false; drawProgress = 1.0; updateZoomVisual(); updateWeaponMesh(); updateHUD(); }
     if (e.code === 'KeyF' && !isReloading) { isInspecting = true; inspectProgress = 1.0; }
     if (e.code === 'KeyR' && activeSlot === 1 && !isReloading && ammo < WEAPONS[currentWeaponKey].ammo) {
-      isReloading = true; reloadProgress = 1.0; isInspecting = false; updateHUD();
-      setTimeout(() => { ammo = WEAPONS[currentWeaponKey].ammo; isReloading = false; reloadProgress = 0; updateHUD(); }, WEAPONS[currentWeaponKey].reload * 1000);
+      isReloading = true; isInspecting = false; updateHUD();
+      setTimeout(() => { ammo = WEAPONS[currentWeaponKey].ammo; isReloading = false; updateHUD(); }, WEAPONS[currentWeaponKey].reload * 1000);
     }
   });
   window.addEventListener('keyup', e => { keys[e.code] = false; });
@@ -911,34 +904,41 @@ function updateHUD() {
 }
 function updateScoreUI() { document.getElementById('score-me').innerText = myScore; document.getElementById('score-enemy').innerText = enemyScore; }
 
-function animate() {
-  requestAnimationFrame(animate);
-  const dt = Math.min(clock.getDelta(), 0.05);
+function updateMovement(dt) {
+  if (mouseDownLeft && activeSlot === 1 && WEAPONS[currentWeaponKey].auto) tryShoot();
+  const crouching = Boolean(keys.ControlLeft || keys.KeyC);
+  const targetEyeY = crouching ? 1.05 : 1.7;
 
-  if (canPlay) {
-    if (mouseDownLeft && activeSlot === 1 && WEAPONS[currentWeaponKey].auto) tryShoot();
-    const crouching = keys['ControlLeft'] || keys['KeyC'];
-    const targetEyeY = crouching ? 1.05 : 1.7;
+  let targetRoll = 0;
+  if (keys.KeyA) targetRoll = 0.022;
+  if (keys.KeyD) targetRoll = -0.022;
+  camRoll += (targetRoll - camRoll) * 10 * dt;
 
-    let targetRoll = 0;
-    if (keys['KeyA']) targetRoll = 0.022;
-    if (keys['KeyD']) targetRoll = -0.022;
-    camRoll += (targetRoll - camRoll) * 10 * dt;
+  camera.up.set(0, 1, 0);
+  camera.rotation.order = 'YXZ';
+  camera.rotation.y = yaw;
+  camera.rotation.x = pitch;
+  camera.rotation.z = camRoll;
 
-    camera.up.set(0, 1, 0);
-    camera.rotation.order = 'YXZ';
-    camera.rotation.y = yaw;
-    camera.rotation.x = pitch;
-    camera.rotation.z = camRoll;
+  const forward = new THREE.Vector3();
+  camera.getWorldDirection(forward);
+  forward.y = 0;
+  if (forward.lengthSq() > 0.0001) forward.normalize();
+  else forward.set(0, 0, -1);
 
-    const forward = new THREE.Vector3();
-    camera.getWorldDirection(forward);
-    forward.y = 0;
-    if (forward.lengthSq() > 0.0001) forward.normalize();
-    else forward.set(0, 0, -1);
+  const right = new THREE.Vector3().crossVectors(forward, new THREE.Vector3(0, 1, 0)).normalize();
 
-    const right = new THREE.Vector3().crossVectors(forward, new THREE.Vector3(0, 1, 0)).normalize();
+  const wishDir = new THREE.Vector3();
+  if (keys.KeyW) wishDir.add(forward);
+  if (keys.KeyS) wishDir.sub(forward);
+  if (keys.KeyD) wishDir.add(right);
+  if (keys.KeyA) wishDir.sub(right);
+  if (wishDir.lengthSq() > 0) wishDir.normalize();
 
-    const wishDir = new THREE.Vector3();
-    if (keys['KeyW']) wishDir.add(forward);
-    if (keys['Key
+  const baseSpeed = activeSlot === 3 ? 9.5 : (crouching ? 4.0 : 7.5);
+  if (isGrounded) {
+    playerVel.x = wishDir.x * baseSpeed;
+    playerVel.z = wishDir.z * baseSpeed;
+    if (keys.Space) {
+      playerVel.y = 7.6; isGrounded = false;
+      
