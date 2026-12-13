@@ -6,43 +6,43 @@
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; font-family: 'Segoe UI', sans-serif; }
     body { overflow: hidden; background: #0d1117; color: #fff; }
-    #ui-overlay { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; background: rgba(10,14,20,0.92); z-index: 20; backdrop-filter: blur(8px); padding: 16px; overflow-y: auto; }
-    .panel { background: #161b22; border: 1px solid #30363d; border-radius: 14px; padding: 24px; width: 440px; max-width: 100%; text-align: center; box-shadow: 0 16px 48px rgba(0,0,0,0.7); }
-    h1 { font-size: 24px; margin-bottom: 6px; color: #f0f6fc; letter-spacing: 1px; }
+    #ui-overlay { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; background: radial-gradient(circle at center, rgba(22,27,34,0.88), rgba(9,12,16,0.97)); z-index: 20; backdrop-filter: blur(10px); padding: 16px; overflow-y: auto; }
+    .panel { background: rgba(22,27,34,0.95); border: 1px solid #30363d; border-radius: 16px; padding: 24px; width: 440px; max-width: 100%; text-align: center; box-shadow: 0 20px 60px rgba(0,0,0,0.85); }
+    h1 { font-size: 25px; margin-bottom: 6px; color: #f0f6fc; letter-spacing: 1.5px; text-shadow: 0 2px 10px rgba(88,166,255,0.3); }
     p.sub { font-size: 13px; color: #8b949e; margin-bottom: 14px; }
     button { width: 100%; padding: 11px; margin: 5px 0; border: none; border-radius: 8px; font-size: 14px; font-weight: 600; cursor: pointer; transition: 0.15s; }
-    .btn-primary { background: #238636; color: #fff; }
-    .btn-primary:hover { background: #2ea043; }
-    .btn-secondary { background: #1f6feb; color: #fff; }
-    .btn-secondary:hover { background: #388bfd; }
-    .btn-gray { background: #30363d; color: #c9d1d9; font-size: 13px; padding: 9px; }
-    .btn-gray:hover { background: #3c444d; }
+    .btn-primary { background: linear-gradient(135deg, #238636, #2ea043); color: #fff; }
+    .btn-primary:hover { filter: brightness(1.1); transform: translateY(-1px); }
+    .btn-secondary { background: linear-gradient(135deg, #1f6feb, #388bfd); color: #fff; }
+    .btn-secondary:hover { filter: brightness(1.1); transform: translateY(-1px); }
+    .btn-gray { background: #21262d; border: 1px solid #30363d; color: #c9d1d9; font-size: 13px; padding: 9px; }
+    .btn-gray:hover { background: #30363d; }
     input, textarea { width: 100%; padding: 10px; margin: 6px 0; border-radius: 8px; border: 1px solid #30363d; background: #0d1117; color: #fff; font-size: 16px; text-align: center; letter-spacing: 2px; font-weight: bold; }
     textarea { height: 56px; font-size: 11px; letter-spacing: 0; text-align: left; resize: none; user-select: text; font-weight: normal; }
     #room-box { margin-top: 10px; padding: 12px; background: #0d1117; border: 1px dashed #58a6ff; border-radius: 8px; display: none; }
     #room-id-text { font-size: 24px; font-weight: bold; color: #58a6ff; user-select: text; letter-spacing: 3px; }
     #status-text { margin-top: 10px; font-size: 13px; color: #3fb950; min-height: 18px; }
     #manual-box { display: none; margin-top: 10px; padding: 12px; background: #0d1117; border: 1px solid #30363d; border-radius: 8px; text-align: left; font-size: 12px; }
-    .controls-hint { margin-top: 12px; font-size: 12px; color: #8b949e; text-align: left; background: #0d1117; padding: 10px; border-radius: 8px; line-height: 1.5; }
+    .controls-hint { margin-top: 12px; font-size: 12px; color: #8b949e; text-align: left; background: #0d1117; padding: 10px; border-radius: 8px; line-height: 1.5; border: 1px solid #21262d; }
     #hud { position: fixed; inset: 0; pointer-events: none; display: none; z-index: 10; }
-    #crosshair { position: absolute; top: 50%; left: 50%; width: 16px; height: 16px; transform: translate(-50%,-50%); }
+    #crosshair { position: absolute; top: 50%; left: 50%; width: 18px; height: 18px; transform: translate(-50%,-50%); filter: drop-shadow(0 0 2px #000); }
     #crosshair::before, #crosshair::after { content: ''; position: absolute; background: #00ff66; }
-    #crosshair::before { top: 7px; left: 0; width: 16px; height: 2px; }
-    #crosshair::after { left: 7px; top: 0; width: 2px; height: 16px; }
+    #crosshair::before { top: 8px; left: 0; width: 18px; height: 2px; }
+    #crosshair::after { left: 8px; top: 0; width: 2px; height: 18px; }
     #sniper-scope { position: fixed; inset: 0; display: none; pointer-events: none; z-index: 11; background: radial-gradient(circle, transparent 25%, rgba(0,0,0,0.97) 26%); }
     #sniper-scope::before, #sniper-scope::after { content: ''; position: absolute; background: rgba(0,0,0,0.9); }
     #sniper-scope::before { top: 50%; left: 0; right: 0; height: 2px; }
     #sniper-scope::after { left: 50%; top: 0; bottom: 0; width: 2px; }
-    #top-bar { position: absolute; top: 16px; left: 50%; transform: translateX(-50%); display: flex; gap: 24px; background: rgba(13,17,23,0.8); padding: 8px 24px; border-radius: 8px; border: 1px solid #30363d; font-size: 18px; font-weight: bold; }
+    #top-bar { position: absolute; top: 16px; left: 50%; transform: translateX(-50%); display: flex; gap: 24px; background: rgba(13,17,23,0.75); backdrop-filter: blur(6px); padding: 8px 26px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.12); font-size: 18px; font-weight: bold; box-shadow: 0 8px 24px rgba(0,0,0,0.5); }
     #bottom-hud { position: absolute; bottom: 20px; left: 24px; right: 24px; display: flex; justify-content: space-between; align-items: flex-end; }
-    .hud-card { background: rgba(13,17,23,0.8); padding: 12px 20px; border-radius: 8px; border: 1px solid #30363d; font-size: 20px; font-weight: bold; }
-    #speed-meter { position: absolute; bottom: 75px; left: 50%; transform: translateX(-50%); font-size: 13px; color: #58a6ff; background: rgba(0,0,0,0.6); padding: 3px 10px; border-radius: 4px; }
-    #hitmarker { position: absolute; top: 50%; left: 50%; width: 22px; height: 22px; transform: translate(-50%,-50%) rotate(45deg); opacity: 0; transition: opacity 0.1s; }
+    .hud-card { background: rgba(13,17,23,0.75); backdrop-filter: blur(6px); padding: 12px 22px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.12); font-size: 20px; font-weight: bold; box-shadow: 0 8px 24px rgba(0,0,0,0.5); }
+    #speed-meter { position: absolute; bottom: 75px; left: 50%; transform: translateX(-50%); font-size: 13px; color: #58a6ff; background: rgba(13,17,23,0.7); padding: 4px 12px; border-radius: 6px; border: 1px solid rgba(88,166,255,0.25); }
+    #hitmarker { position: absolute; top: 50%; left: 50%; width: 24px; height: 24px; transform: translate(-50%,-50%) rotate(45deg); opacity: 0; transition: opacity 0.1s; filter: drop-shadow(0 0 4px #ff3b30); }
     #hitmarker::before, #hitmarker::after { content: ''; position: absolute; background: #ff3b30; }
-    #hitmarker::before { top: 10px; left: 0; width: 22px; height: 2px; }
-    #hitmarker::after { left: 10px; top: 0; width: 2px; height: 22px; }
-    #wheel-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.82); display: none; align-items: center; justify-content: center; flex-direction: column; z-index: 15; }
-    .wheel-window { width: 520px; max-width: 92vw; height: 90px; overflow: hidden; border: 2px solid #f0883e; border-radius: 10px; background: #161b22; position: relative; }
+    #hitmarker::before { top: 11px; left: 0; width: 24px; height: 2px; }
+    #hitmarker::after { left: 11px; top: 0; width: 2px; height: 24px; }
+    #wheel-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.85); backdrop-filter: blur(8px); display: none; align-items: center; justify-content: center; flex-direction: column; z-index: 15; }
+    .wheel-window { width: 520px; max-width: 92vw; height: 90px; overflow: hidden; border: 2px solid #f0883e; border-radius: 12px; background: #161b22; position: relative; box-shadow: 0 0 30px rgba(240,136,62,0.4); }
     .wheel-marker { position: absolute; top: 0; bottom: 0; left: 50%; width: 3px; background: #ff4444; z-index: 2; transform: translateX(-50%); }
     .wheel-track { display: flex; height: 100%; will-change: transform; }
     .wheel-item { min-width: 130px; height: 100%; display: flex; align-items: center; justify-content: center; font-weight: bold; font-size: 14px; border-right: 1px solid #30363d; text-align: center; padding: 6px; }
@@ -82,7 +82,7 @@
       • <b>WASD</b> — движение | <b>Space (зажать)</b> — банихоп<br>
       • <b>Ctrl / C</b> — присед | <b>1</b> — оружие | <b>3</b> — нож M9<br>
       • <b>ЛКМ</b> — огонь/удар | <b>ПКМ</b> — зум (только AWP)<br>
-      • <b>R</b> — перезарядка | <b>F</b> — осмотр оружия
+      • <b>R</b> — перезарядка | <b>F</b> — осмотр оружия (кручение ножа)
     </div>
   </div>
 </div>
@@ -102,10 +102,11 @@
   </div>
 </div>
 <script src="./three.min.js"></script>
-<script src="./models.js?v=5"></script>
-<script src="./game.js?v=5"></script>
-<script src="./net.js?v=5"></script>
-<script src="./weapon.js?v=5"></script>
-<script src="./round.js?v=5"></script>
+<script src="./models.js?v=6"></script>
+<script src="./game.js?v=6"></script>
+<script src="./net.js?v=6"></script>
+<script src="./weapon.js?v=6"></script>
+<script src="./round.js?v=6"></script>
+<script src="./visuals.js?v=6"></script>
 </body>
 </html>
