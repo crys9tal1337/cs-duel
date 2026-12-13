@@ -16,7 +16,7 @@
       padding: 24px; width: 440px; max-width: 100%; text-align: center; box-shadow: 0 12px 40px rgba(0,0,0,0.6);
     }
     h1 { font-size: 22px; margin-bottom: 6px; color: #f0f6fc; letter-spacing: 1px; }
-    p.sub { font-size: 13px; color: #8b949e; margin-bottom: 16px; }
+    p.sub { font-size: 13px; color: #8b949e; margin-bottom: 14px; }
     button {
       width: 100%; padding: 11px; margin: 5px 0; border: none; border-radius: 8px;
       font-size: 14px; font-weight: 600; cursor: pointer; transition: 0.15s;
@@ -31,7 +31,7 @@
       border: 1px solid #30363d; background: #0d1117; color: #fff;
       font-size: 14px; text-align: center;
     }
-    textarea { height: 64px; font-size: 11px; text-align: left; resize: none; user-select: text; }
+    textarea { height: 60px; font-size: 11px; text-align: left; resize: none; user-select: text; }
     #room-box {
       margin-top: 10px; padding: 12px; background: #0d1117;
       border: 1px dashed #58a6ff; border-radius: 8px; display: none;
@@ -39,11 +39,11 @@
     #room-id-text { font-size: 17px; font-weight: bold; color: #58a6ff; user-select: text; word-break: break-all; }
     #status-text { margin-top: 10px; font-size: 13px; color: #d29922; min-height: 18px; }
     #manual-box {
-      display: none; margin-top: 12px; padding: 12px; background: #0d1117;
+      display: none; margin-top: 10px; padding: 12px; background: #0d1117;
       border: 1px solid #30363d; border-radius: 8px; text-align: left; font-size: 12px;
     }
     .controls-hint {
-      margin-top: 14px; font-size: 12px; color: #8b949e; text-align: left;
+      margin-top: 12px; font-size: 12px; color: #8b949e; text-align: left;
       background: #0d1117; padding: 10px; border-radius: 8px; line-height: 1.5;
     }
     #hud { position: fixed; inset: 0; pointer-events: none; display: none; z-index: 10; }
@@ -99,8 +99,6 @@
     .w-ak { background: #292524; color: #fcd34d; }
     .w-awp { background: #3b0764; color: #f0abfc; }
   </style>
-  <script src="https://jsdelivr.net"></script>
-  <script src="https://jsdelivr.net"></script>
 </head>
 <body>
 
@@ -116,22 +114,24 @@
       <button class="btn-secondary" id="btn-copy-link" style="margin-top:8px;padding:7px;font-size:13px;">Скопировать ссылку-приглашение</button>
     </div>
 
-    <hr style="border-color:#30363d;margin:14px 0;">
+    <hr style="border-color:#30363d;margin:12px 0;">
     <input type="text" id="join-input" placeholder="Вставьте ID комнаты друга..." />
     <button class="btn-secondary" id="btn-join">Подключиться к другу</button>
 
-    <div id="status-text">Готов к запуску</div>
+    <div id="status-text">Загрузка движков...</div>
 
-    <button class="btn-gray" id="btn-toggle-manual" style="margin-top:10px;">Не выдаёт ID? Прямое подключение без сервера</button>
+    <button class="btn-gray" id="btn-toggle-manual" style="margin-top:8px;">Прямое подключение (если не выдаёт ID)</button>
     <div id="manual-box">
-      <div style="color:#58a6ff;font-weight:bold;margin-bottom:6px;">Прямое соединение (P2P без серверов):</div>
-      <div>1. <b>Хост</b> нажимает «Создать код приглашения» и кидает его другу:</div>
+      <div style="color:#58a6ff;font-weight:bold;margin-bottom:4px;">Прямое соединение без серверов:</div>
+      <div>1. <b>Хост</b> нажимает «Создать код» и кидает его другу:</div>
       <button class="btn-primary" id="btn-manual-host" style="padding:7px;font-size:12px;">Создать код приглашения</button>
-      <textarea id="manual-out" readonly placeholder="Здесь появится ваш код для отправки другу..."></textarea>
-      <div style="margin-top:6px;">2. Вставьте код от друга ниже и нажмите «Принять код»:</div>
+      <textarea id="manual-out" readonly placeholder="Ваш код появится здесь..."></textarea>
+      <div style="margin-top:4px;">2. Вставьте код от друга и нажмите «Принять код»:</div>
       <textarea id="manual-in" placeholder="Вставьте код от друга сюда..."></textarea>
       <button class="btn-secondary" id="btn-manual-accept" style="padding:7px;font-size:12px;">Принять код</button>
     </div>
+
+    <button class="btn-gray" id="btn-bot" style="margin-top:6px;">Тренировка 1 на 1 против Бота</button>
 
     <div class="controls-hint">
       <b>Управление (CS2):</b><br>
@@ -152,7 +152,7 @@
 <div id="hud">
   <div id="crosshair"></div>
   <div id="top-bar">
-    <span style="color:#58a6ff;">ВЫ: <span id="score-me">0</span></span><span>|</span><span style="color:#f85149;">ДРУГ: <span id="score-enemy">0</span></span>
+    <span style="color:#58a6ff;">ВЫ: <span id="score-me">0</span></span><span>|</span><span style="color:#f85149;">ПРОТИВНИК: <span id="score-enemy">0</span></span>
   </div>
   <div id="speed-meter">Скорость: 0 u/s</div>
   <div id="bottom-hud">
@@ -162,34 +162,71 @@
 </div>
 
 <script>
-let peer = null, conn = null, rawPc = null, rawDc = null;
-let isHost = false, myScore = 0, enemyScore = 0;
-
 const statusEl = document.getElementById('status-text');
+
+function loadScript(src) {
+  return new Promise((resolve, reject) => {
+    const s = document.createElement('script');
+    s.src = src;
+    s.onload = resolve;
+    s.onerror = reject;
+    document.head.appendChild(s);
+  });
+}
+
+(async function boot() {
+  try {
+    await loadScript('https://jsdelivr.net' + 'three@0.128.0/build/three.min.js');
+    statusEl.innerText = '3D-движок загружен. Загрузка сети...';
+  } catch (e) {
+    statusEl.innerText = 'Ошибка загрузки Three.js. Проверьте доступ к cdn.jsdelivr.net.';
+    return;
+  }
+  try {
+    await loadScript('https://jsdelivr.net' + 'peerjs@1.5.4/dist/peerjs.min.js');
+    statusEl.innerText = 'Готово! Можно создавать комнату.';
+  } catch (e) {
+    statusEl.innerText = 'PeerJS недоступен — используйте «Прямое подключение» или игру с ботом.';
+  }
+})();
+
+let peer = null, conn = null, rawPc = null, rawDc = null;
+let isHost = false, vsBot = false, myScore = 0, enemyScore = 0;
+
+const ICE_CFG = {
+  iceServers: [
+    { urls: 'stun:' + 'google.com' },
+    { urls: 'stun:' + 'google.com' },
+    { urls: 'stun:' + 'cloudflare.com' }
+  ]
+};
+
 const joinInput = document.getElementById('join-input');
 const urlParams = new URLSearchParams(window.location.search);
 if (urlParams.get('room')) joinInput.value = urlParams.get('room');
 
-window.addEventListener('load', () => {
-  if (typeof THREE === 'undefined') statusEl.innerText = 'Ошибка: не загрузился 3D-движок Three.js (проверьте интернет).';
-  if (typeof Peer === 'undefined') statusEl.innerText = 'Ошибка: не загрузился модуль PeerJS. Используйте прямое подключение ниже.';
-});
+document.getElementById('btn-bot').onclick = () => {
+  vsBot = true; isHost = true;
+  document.getElementById('ui-overlay').style.display = 'none';
+  document.getElementById('hud').style.display = 'block';
+  init3D();
+  startNewRound();
+};
 
-// --- АВТОМАТИЧЕСКОЕ ПОДКЛЮЧЕНИЕ ЧЕРЕЗ PEERJS ---
 document.getElementById('btn-create').onclick = () => {
-  if (typeof Peer === 'undefined') return alert('PeerJS заблокирован сетью. Нажмите «Прямое подключение без сервера».');
+  if (typeof Peer === 'undefined') {
+    document.getElementById('manual-box').style.display = 'block';
+    return statusEl.innerText = 'Модуль PeerJS не загружен. Используйте прямое подключение ниже.';
+  }
   isHost = true;
   statusEl.innerText = 'Подключение к сигнальному серверу...';
   if (peer) peer.destroy();
 
-  peer = new Peer({
-    debug: 1,
-    config: { iceServers: [{ urls: 'stun:google.com' }, { urls: 'stun:google.com' }] }
-  });
+  peer = new Peer({ config: ICE_CFG });
 
   const timeout = setTimeout(() => {
-    if (!document.getElementById('room-box').style.display || document.getElementById('room-box').style.display === 'none') {
-      statusEl.innerText = 'Сервер PeerJS не отвечает. Используйте кнопку «Прямое подключение без сервера» ниже!';
+    if (document.getElementById('room-box').style.display !== 'block') {
+      statusEl.innerText = 'Облачный сервер не отвечает. Используйте «Прямое подключение» ниже!';
       document.getElementById('manual-box').style.display = 'block';
     }
   }, 6000);
@@ -208,7 +245,7 @@ document.getElementById('btn-create').onclick = () => {
 
   peer.on('error', err => {
     clearTimeout(timeout);
-    statusEl.innerText = 'Ошибка сети (' + err.type + '). Откройте «Прямое подключение без сервера» ниже.';
+    statusEl.innerText = 'Ошибка сети (' + err.type + '). Откройте «Прямое подключение» ниже.';
     document.getElementById('manual-box').style.display = 'block';
   });
 
@@ -218,18 +255,17 @@ document.getElementById('btn-create').onclick = () => {
 document.getElementById('btn-join').onclick = () => {
   const targetId = joinInput.value.trim();
   if (!targetId) return alert('Введите ID комнаты друга!');
+  if (typeof Peer === 'undefined') return alert('Используйте «Прямое подключение» ниже.');
   isHost = false;
   statusEl.innerText = 'Подключение к другу...';
   if (peer) peer.destroy();
-  peer = new Peer({
-    config: { iceServers: [{ urls: 'stun:google.com' }] }
-  });
+  peer = new Peer({ config: ICE_CFG });
   peer.on('open', () => {
     conn = peer.connect(targetId, { reliable: false });
     setupPeerConnection();
   });
   peer.on('error', err => {
-    statusEl.innerText = 'Не удалось подключиться (' + err.type + '). Проверьте ID или используйте прямое подключение.';
+    statusEl.innerText = 'Ошибка подключения (' + err.type + '). Проверьте ID или используйте прямое подключение.';
   });
 };
 
@@ -239,24 +275,21 @@ function setupPeerConnection() {
   conn.on('close', () => alert('Друг отключился от матча.'));
 }
 
-// --- РЕЗЕРВНОЕ ПРЯМОЕ ПОДКЛЮЧЕНИЕ БЕЗ СЕРВЕРОВ (MANUAL WEBRTC) ---
+// --- РЕЗЕРВНОЕ ПРЯМОЕ ПОДКЛЮЧЕНИЕ БЕЗ СЕРВЕРОВ ---
 document.getElementById('btn-toggle-manual').onclick = () => {
   const box = document.getElementById('manual-box');
   box.style.display = box.style.display === 'none' ? 'block' : 'none';
 };
 
 function createRawPC() {
-  rawPc = new RTCPeerConnection({ iceServers: [{ urls: 'stun:google.com' }] });
+  rawPc = new RTCPeerConnection(ICE_CFG);
   rawPc.onicecandidate = e => {
     if (!e.candidate) {
       document.getElementById('manual-out').value = btoa(JSON.stringify(rawPc.localDescription));
       statusEl.innerText = 'Код готов! Скопируйте его из верхнего поля и отправьте другу.';
     }
   };
-  rawPc.ondatachannel = e => {
-    rawDc = e.channel;
-    setupRawDC();
-  };
+  rawPc.ondatachannel = e => { rawDc = e.channel; setupRawDC(); };
 }
 
 function setupRawDC() {
@@ -267,7 +300,7 @@ function setupRawDC() {
 
 document.getElementById('btn-manual-host').onclick = async () => {
   isHost = true;
-  statusEl.innerText = 'Генерация кода приглашения (1-2 сек)...';
+  statusEl.innerText = 'Сбор сетевых адресов (1-2 сек)...';
   createRawPC();
   rawDc = rawPc.createDataChannel('game', { ordered: false, maxRetransmits: 0 });
   setupRawDC();
@@ -293,7 +326,7 @@ document.getElementById('btn-manual-accept').onclick = async () => {
       statusEl.innerText = 'Соединение устанавливается...';
     }
   } catch (e) {
-    alert('Неверный формат кода. Убедитесь, что скопировали его полностью.');
+    alert('Неверный код. Скопируйте строку целиком без пробелов.');
   }
 };
 
@@ -355,7 +388,7 @@ function equipRoundWeapon(key) {
 // ==================== 3D СЦЕНА ====================
 let scene, camera, renderer, weaponGroup, enemyMesh;
 let playerPos = new THREE.Vector3(0, 1.7, 14), playerVel = new THREE.Vector3();
-let yaw = 0, pitch = 0, hp = 100, isGrounded = false;
+let yaw = 0, pitch = 0, hp = 100, botHp = 100, botShootTimer = 0, isGrounded = false;
 let enemyTargetPos = new THREE.Vector3(0, 0, -14), enemyTargetYaw = 0, enemyCrouch = false;
 const colliders = [], tracers = [];
 
@@ -481,12 +514,24 @@ function tryShoot() {
     if (!blocked) hitDamage = (hits[0].object.name === 'head') ? w.dmg * 2 : w.dmg;
   }
   spawnTracer(camera.position.clone().add(new THREE.Vector3(0, -0.1, 0)), endPoint);
-  sendNet({ type: 'shoot', from: camera.position.toArray(), to: endPoint.toArray(), damage: hitDamage });
+  if (vsBot && hitDamage > 0) {
+    botHp = Math.max(0, botHp - hitDamage);
+    if (botHp === 0) { myScore++; updateScoreUI(); setTimeout(startNewRound, 1200); }
+  } else {
+    sendNet({ type: 'shoot', from: camera.position.toArray(), to: endPoint.toArray(), damage: hitDamage });
+  }
 }
 function tryKnifeAttack(dmg) {
   const now = performance.now() / 1000; if (now - lastShotTime < 0.5) return;
   lastShotTime = now; weaponGroup.position.z -= 0.15;
-  if (playerPos.distanceTo(enemyTargetPos) < 2.6) sendNet({ type: 'shoot', from: camera.position.toArray(), to: enemyTargetPos.toArray(), damage: dmg });
+  if (playerPos.distanceTo(enemyTargetPos) < 2.6) {
+    if (vsBot) {
+      botHp = Math.max(0, botHp - dmg);
+      if (botHp === 0) { myScore++; updateScoreUI(); setTimeout(startNewRound, 1200); }
+    } else {
+      sendNet({ type: 'shoot', from: camera.position.toArray(), to: enemyTargetPos.toArray(), damage: dmg });
+    }
+  }
 }
 function spawnTracer(start, end) {
   const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([start, end]), new THREE.LineBasicMaterial({ color: 0xffd700 }));
@@ -509,7 +554,10 @@ function handleNetworkData(data) {
   }
 }
 function resetPositions() {
-  hp = 100; playerPos.set(0, 1.7, isHost ? 14 : -14); yaw = isHost ? 0 : Math.PI; pitch = 0; playerVel.set(0, 0, 0); updateHUD();
+  hp = 100; botHp = 100;
+  playerPos.set(0, 1.7, isHost ? 14 : -14); yaw = isHost ? 0 : Math.PI; pitch = 0; playerVel.set(0, 0, 0);
+  enemyTargetPos.set(0, 0, isHost ? -14 : 14);
+  updateHUD();
 }
 function updateHUD() {
   document.getElementById('hp-val').innerText = hp;
@@ -557,7 +605,23 @@ function animate() {
       inspectTimer -= dt; weaponGroup.rotation.y = Math.sin(inspectTimer * 4) * 0.8; weaponGroup.rotation.z = Math.sin(inspectTimer * 4) * 0.3;
       if (inspectTimer <= 0) { isInspecting = false; weaponGroup.rotation.set(0, 0, 0); }
     }
-    sendNet({ type: 'state', x: playerPos.x, y: playerPos.y - targetEyeY, z: playerPos.z, yaw: yaw, crouch: crouching });
+    if (vsBot && botHp > 0) {
+      const toPlayer = new THREE.Vector3(playerPos.x - enemyTargetPos.x, 0, playerPos.z - enemyTargetPos.z);
+      enemyTargetYaw = Math.atan2(-toPlayer.x, -toPlayer.z);
+      enemyTargetPos.x += Math.sin(performance.now() * 0.002) * 3.5 * dt;
+      botShootTimer -= dt;
+      if (botShootTimer <= 0) {
+        botShootTimer = 1.4;
+        const botHead = enemyTargetPos.clone().add(new THREE.Vector3(0, 1.5, 0));
+        spawnTracer(botHead, playerPos.clone());
+        if (Math.random() < 0.35) {
+          hp = Math.max(0, hp - 20); updateHUD();
+          if (hp === 0) { enemyScore++; updateScoreUI(); startNewRound(); }
+        }
+      }
+    } else {
+      sendNet({ type: 'state', x: playerPos.x, y: playerPos.y - targetEyeY, z: playerPos.z, yaw: yaw, crouch: crouching });
+    }
   }
   enemyMesh.position.lerp(enemyTargetPos, 0.25); enemyMesh.rotation.y = enemyTargetYaw + Math.PI; enemyMesh.scale.y = enemyCrouch ? 0.65 : 1.0;
   for (let i = tracers.length - 1; i >= 0; i--) {
