@@ -8,39 +8,44 @@
     body { overflow: hidden; background: #0d1117; color: #fff; }
     #ui-overlay {
       position: fixed; inset: 0; display: flex; flex-direction: column;
-      align-items: center; justify-content: center; background: rgba(10, 14, 20, 0.9);
-      z-index: 20; backdrop-filter: blur(8px); padding: 16px;
+      align-items: center; justify-content: center; background: rgba(10, 14, 20, 0.92);
+      z-index: 20; backdrop-filter: blur(8px); padding: 16px; overflow-y: auto;
     }
     .panel {
       background: #161b22; border: 1px solid #30363d; border-radius: 14px;
-      padding: 26px; width: 440px; max-width: 100%; text-align: center; box-shadow: 0 16px 48px rgba(0,0,0,0.7);
+      padding: 24px; width: 440px; max-width: 100%; text-align: center; box-shadow: 0 16px 48px rgba(0,0,0,0.7);
     }
     h1 { font-size: 24px; margin-bottom: 6px; color: #f0f6fc; letter-spacing: 1px; }
-    p.sub { font-size: 13px; color: #8b949e; margin-bottom: 16px; }
+    p.sub { font-size: 13px; color: #8b949e; margin-bottom: 14px; }
     button {
-      width: 100%; padding: 12px; margin: 5px 0; border: none; border-radius: 8px;
+      width: 100%; padding: 11px; margin: 5px 0; border: none; border-radius: 8px;
       font-size: 14px; font-weight: 600; cursor: pointer; transition: 0.15s;
     }
     .btn-primary { background: #238636; color: #fff; }
     .btn-primary:hover { background: #2ea043; }
     .btn-secondary { background: #1f6feb; color: #fff; }
     .btn-secondary:hover { background: #388bfd; }
-    .btn-gray { background: #30363d; color: #c9d1d9; font-size: 13px; padding: 10px; }
+    .btn-gray { background: #30363d; color: #c9d1d9; font-size: 13px; padding: 9px; }
     .btn-gray:hover { background: #3c444d; }
-    input {
-      width: 100%; padding: 11px; margin: 6px 0; border-radius: 8px;
+    input, textarea {
+      width: 100%; padding: 10px; margin: 6px 0; border-radius: 8px;
       border: 1px solid #30363d; background: #0d1117; color: #fff;
-      font-size: 17px; text-align: center; letter-spacing: 2px; font-weight: bold;
+      font-size: 16px; text-align: center; letter-spacing: 2px; font-weight: bold;
     }
+    textarea { height: 56px; font-size: 11px; letter-spacing: 0; text-align: left; resize: none; user-select: text; font-weight: normal; }
     #room-box {
       margin-top: 10px; padding: 12px; background: #0d1117;
       border: 1px dashed #58a6ff; border-radius: 8px; display: none;
     }
     #room-id-text { font-size: 24px; font-weight: bold; color: #58a6ff; user-select: text; letter-spacing: 3px; }
     #status-text { margin-top: 10px; font-size: 13px; color: #3fb950; min-height: 18px; }
+    #manual-box {
+      display: none; margin-top: 10px; padding: 12px; background: #0d1117;
+      border: 1px solid #30363d; border-radius: 8px; text-align: left; font-size: 12px;
+    }
     .controls-hint {
-      margin-top: 14px; font-size: 12px; color: #8b949e; text-align: left;
-      background: #0d1117; padding: 10px; border-radius: 8px; line-height: 1.55;
+      margin-top: 12px; font-size: 12px; color: #8b949e; text-align: left;
+      background: #0d1117; padding: 10px; border-radius: 8px; line-height: 1.5;
     }
     #hud { position: fixed; inset: 0; pointer-events: none; display: none; z-index: 10; }
     #crosshair {
@@ -118,13 +123,24 @@
       <button class="btn-secondary" id="btn-copy-link" style="margin-top:8px;padding:7px;font-size:13px;">Скопировать ссылку-приглашение</button>
     </div>
 
-    <hr style="border-color:#30363d;margin:14px 0;">
+    <hr style="border-color:#30363d;margin:12px 0;">
     <input type="text" id="join-input" placeholder="ВВЕДИТЕ КОД КОМНАТЫ" maxlength="10" />
     <button class="btn-secondary" id="btn-join">Подключиться к другу</button>
 
     <div id="status-text">Проверка 3D-движка...</div>
 
-    <button class="btn-gray" id="btn-bot" style="margin-top:10px;">Тренировка 1 на 1 против Бота</button>
+    <button class="btn-gray" id="btn-toggle-manual" style="margin-top:8px;">Прямое подключение кодом (без серверов)</button>
+    <div id="manual-box">
+      <div style="color:#58a6ff;font-weight:bold;margin-bottom:4px;">100% надёжное P2P-соединение:</div>
+      <div>1. <b>Хост</b> нажимает «Создать ключ» и кидает другу:</div>
+      <button class="btn-primary" id="btn-manual-host" style="padding:7px;font-size:12px;">Создать ключ приглашения</button>
+      <textarea id="manual-out" readonly placeholder="Ваш ключ появится здесь..."></textarea>
+      <div style="margin-top:4px;">2. Вставьте ключ от друга и нажмите «Принять ключ»:</div>
+      <textarea id="manual-in" placeholder="Вставьте ключ от друга сюда..."></textarea>
+      <button class="btn-secondary" id="btn-manual-accept" style="padding:7px;font-size:12px;">Принять ключ</button>
+    </div>
+
+    <button class="btn-gray" id="btn-bot" style="margin-top:6px;">Тренировка 1 на 1 против Бота</button>
 
     <div class="controls-hint">
       <b>Управление (CS2):</b><br>
@@ -170,10 +186,11 @@ if (typeof THREE === 'undefined' || !THREE.WebGLRenderer) {
 const urlParams = new URLSearchParams(window.location.search);
 if (urlParams.get('room')) joinInput.value = urlParams.get('room').toUpperCase();
 
-// ==================== СЕТЬ ====================
-let ws = null, pc = null, dc = null;
+// ==================== СЕТЬ (HTTPS NTFY SIGNALING + РУЧНОЙ P2P) ====================
+let sse = null, pc = null, dc = null;
 let isHost = false, vsBot = false, myScore = 0, enemyScore = 0, roomCode = '';
 
+const NTFY_BASE = atob('aHR0cHM6Ly9udGZ5LnNoLw==');
 const ICE_CFG = {
   iceServers: [
     { urls: atob('c3R1bjpzdHVuLmwuZ29vZ2xlLmNvbToxOTMwMg==') },
@@ -188,32 +205,41 @@ function genRoomCode() {
   return res;
 }
 
-function connectSignal(code, onOpen) {
-  if (ws) ws.close();
-  const channel = 'cs1v1_duel_' + code;
-  ws = new WebSocket(atob('d3NzOi8vc29ja2V0c2JheS5jb20vd3NzL3YyLzEvZGVtby8='));
-  ws.onopen = () => onOpen(channel);
-  ws.onerror = () => {
-    statusEl.style.color = '#f85149';
-    statusEl.innerText = 'Сигнальный сервер недоступен. Попробуйте тренировку с ботом.';
+async function postSignal(topic, payload) {
+  await fetch(NTFY_BASE + topic, {
+    method: 'POST',
+    body: JSON.stringify(payload)
+  });
+}
+
+function listenSignal(topic, onMessage, onOpen, onError) {
+  if (sse) sse.close();
+  sse = new EventSource(NTFY_BASE + topic + '/sse');
+  sse.onopen = () => { if (onOpen) onOpen(); };
+  sse.onerror = () => { if (onError) onError(); };
+  sse.onmessage = e => {
+    try {
+      const wrapper = JSON.parse(e.data);
+      if (wrapper.event === 'message' && wrapper.message) {
+        onMessage(JSON.parse(wrapper.message));
+      }
+    } catch {}
   };
 }
 
-function sendSignal(channel, payload) {
-  if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ ch: channel, ...payload }));
-}
-
-function createPeerConnection(channel) {
+function createPeerConnection(topic) {
   pc = new RTCPeerConnection(ICE_CFG);
   pc.onicecandidate = e => {
-    if (e.candidate) sendSignal(channel, { sender: isHost ? 'host' : 'guest', type: 'ice', candidate: e.candidate });
+    if (e.candidate && topic) {
+      postSignal(topic, { sender: isHost ? 'host' : 'guest', type: 'ice', candidate: e.candidate }).catch(() => {});
+    }
   };
   pc.ondatachannel = e => { dc = e.channel; setupDataChannel(); };
 }
 
 function setupDataChannel() {
   dc.onopen = () => {
-    if (ws) ws.close();
+    if (sse) sse.close();
     document.getElementById('ui-overlay').style.display = 'none';
     document.getElementById('hud').style.display = 'block';
     init3D();
@@ -223,65 +249,132 @@ function setupDataChannel() {
   dc.onclose = () => alert('Соперник отключился от матча.');
 }
 
+// --- АВТО-ID ЧЕРЕЗ HTTPS ---
 document.getElementById('btn-create').onclick = () => {
-  if (typeof THREE === 'undefined' || !THREE.WebGLRenderer) return alert('Сначала загрузите правильный three.min.js!');
+  if (typeof THREE === 'undefined' || !THREE.WebGLRenderer) return alert('Сначала загрузите three.min.js!');
   isHost = true; roomCode = genRoomCode();
+  const topic = 'cs1v1duel_perm_' + roomCode;
+  statusEl.style.color = '#d29922';
   statusEl.innerText = 'Создание комнаты...';
-  connectSignal(roomCode, channel => {
+
+  listenSignal(topic, async msg => {
+    if (msg.sender === 'host') return;
+    if (msg.type === 'hello') {
+      statusEl.innerText = 'Друг найден! Устанавливаем соединение...';
+      createPeerConnection(topic);
+      dc = pc.createDataChannel('game', { ordered: false, maxRetransmits: 0 });
+      setupDataChannel();
+      const offer = await pc.createOffer();
+      await pc.setLocalDescription(offer);
+      await postSignal(topic, { sender: 'host', type: 'offer', sdp: offer });
+    } else if (msg.type === 'answer' && pc) {
+      await pc.setRemoteDescription(new RTCSessionDescription(msg.sdp));
+    } else if (msg.type === 'ice' && pc) {
+      await pc.addIceCandidate(new RTCIceCandidate(msg.candidate)).catch(() => {});
+    }
+  }, () => {
     document.getElementById('room-box').style.display = 'block';
     document.getElementById('room-id-text').innerText = roomCode;
-    statusEl.innerText = 'Комната создана! Ждём друга...';
+    statusEl.style.color = '#3fb950';
+    statusEl.innerText = 'Комната создана! Отправьте код или ссылку другу.';
     document.getElementById('btn-copy-link').onclick = () => {
       const link = `${window.location.origin}${window.location.pathname}?room=${roomCode}`;
       navigator.clipboard.writeText(link);
-      statusEl.innerText = 'Ссылка скопирована! Отправьте другу.';
+      statusEl.innerText = 'Ссылка скопирована! Ждём входа друга...';
     };
-    ws.onmessage = async e => {
-      let msg; try { msg = JSON.parse(e.data); } catch { return; }
-      if (msg.ch !== channel || msg.sender === 'host') return;
-      if (msg.type === 'hello') {
-        statusEl.innerText = 'Друг найден! Соединяем...';
-        createPeerConnection(channel);
-        dc = pc.createDataChannel('game', { ordered: false, maxRetransmits: 0 });
-        setupDataChannel();
-        const offer = await pc.createOffer();
-        await pc.setLocalDescription(offer);
-        sendSignal(channel, { sender: 'host', type: 'offer', sdp: offer });
-      } else if (msg.type === 'answer' && pc) {
-        await pc.setRemoteDescription(new RTCSessionDescription(msg.sdp));
-      } else if (msg.type === 'ice' && pc) {
-        await pc.addIceCandidate(new RTCIceCandidate(msg.candidate)).catch(() => {});
-      }
-    };
+  }, () => {
+    statusEl.style.color = '#f85149';
+    statusEl.innerText = 'Облако недоступно. Используйте кнопку «Прямое подключение кодом» ниже!';
+    document.getElementById('manual-box').style.display = 'block';
   });
 };
 
 document.getElementById('btn-join').onclick = () => {
-  if (typeof THREE === 'undefined' || !THREE.WebGLRenderer) return alert('Сначала загрузите правильный three.min.js!');
+  if (typeof THREE === 'undefined' || !THREE.WebGLRenderer) return alert('Сначала загрузите three.min.js!');
   const code = joinInput.value.trim().toUpperCase();
-  if (!code) return alert('Введите код комнаты друга!');
+  if (!code) return alert('Введите 6-значный код комнаты друга!');
   isHost = false; roomCode = code;
-  statusEl.innerText = 'Подключение к комнате ' + code + '...';
-  connectSignal(roomCode, channel => {
-    sendSignal(channel, { sender: 'guest', type: 'hello' });
-    ws.onmessage = async e => {
-      let msg; try { msg = JSON.parse(e.data); } catch { return; }
-      if (msg.ch !== channel || msg.sender === 'guest') return;
-      if (msg.type === 'offer') {
-        createPeerConnection(channel);
-        await pc.setRemoteDescription(new RTCSessionDescription(msg.sdp));
-        const answer = await pc.createAnswer();
-        await pc.setLocalDescription(answer);
-        sendSignal(channel, { sender: 'guest', type: 'answer', sdp: answer });
-      } else if (msg.type === 'ice' && pc) {
-        await pc.addIceCandidate(new RTCIceCandidate(msg.candidate)).catch(() => {});
-      }
-    };
+  const topic = 'cs1v1duel_perm_' + code;
+  statusEl.style.color = '#d29922';
+  statusEl.innerText = 'Поиск комнаты ' + code + '...';
+
+  listenSignal(topic, async msg => {
+    if (msg.sender === 'guest') return;
+    if (msg.type === 'offer') {
+      statusEl.innerText = 'Комната найдена! Подключаемся...';
+      createPeerConnection(topic);
+      await pc.setRemoteDescription(new RTCSessionDescription(msg.sdp));
+      const answer = await pc.createAnswer();
+      await pc.setLocalDescription(answer);
+      await postSignal(topic, { sender: 'guest', type: 'answer', sdp: answer });
+    } else if (msg.type === 'ice' && pc) {
+      await pc.addIceCandidate(new RTCIceCandidate(msg.candidate)).catch(() => {});
+    }
+  }, async () => {
+    statusEl.innerText = 'Запрос на вход отправлен хосту...';
+    await postSignal(topic, { sender: 'guest', type: 'hello' });
+  }, () => {
+    statusEl.style.color = '#f85149';
+    statusEl.innerText = 'Облако недоступно. Используйте «Прямое подключение кодом» ниже!';
+    document.getElementById('manual-box').style.display = 'block';
   });
 };
 
+// --- РЕЗЕРВНОЕ ПРЯМОЕ ПОДКЛЮЧЕНИЕ КОДОМ (БЕЗ СЕРВЕРОВ ВООБЩЕ) ---
+document.getElementById('btn-toggle-manual').onclick = () => {
+  const box = document.getElementById('manual-box');
+  box.style.display = box.style.display === 'none' ? 'block' : 'none';
+};
+
+document.getElementById('btn-manual-host').onclick = async () => {
+  isHost = true;
+  statusEl.style.color = '#d29922';
+  statusEl.innerText = 'Генерация ключа (1-2 сек)...';
+  pc = new RTCPeerConnection(ICE_CFG);
+  pc.onicecandidate = e => {
+    if (!e.candidate) {
+      document.getElementById('manual-out').value = btoa(JSON.stringify(pc.localDescription));
+      statusEl.style.color = '#3fb950';
+      statusEl.innerText = 'Ключ готов! Скопируйте его и отправьте другу.';
+    }
+  };
+  dc = pc.createDataChannel('game', { ordered: false, maxRetransmits: 0 });
+  setupDataChannel();
+  const offer = await pc.createOffer();
+  await pc.setLocalDescription(offer);
+};
+
+document.getElementById('btn-manual-accept').onclick = async () => {
+  const raw = document.getElementById('manual-in').value.trim();
+  if (!raw) return alert('Вставьте ключ от друга!');
+  try {
+    const desc = JSON.parse(atob(raw));
+    if (desc.type === 'offer') {
+      isHost = false;
+      statusEl.innerText = 'Создание ответного ключа...';
+      pc = new RTCPeerConnection(ICE_CFG);
+      pc.ondatachannel = e => { dc = e.channel; setupDataChannel(); };
+      pc.onicecandidate = e => {
+        if (!e.candidate) {
+          document.getElementById('manual-out').value = btoa(JSON.stringify(pc.localDescription));
+          statusEl.style.color = '#3fb950';
+          statusEl.innerText = 'Скопируйте ответный ключ сверху и отправьте Хосту!';
+        }
+      };
+      await pc.setRemoteDescription(desc);
+      const answer = await pc.createAnswer();
+      await pc.setLocalDescription(answer);
+    } else if (desc.type === 'answer' && pc) {
+      await pc.setRemoteDescription(desc);
+      statusEl.innerText = 'Соединение устанавливается...';
+    }
+  } catch {
+    alert('Неверный ключ. Скопируйте его полностью.');
+  }
+};
+
 document.getElementById('btn-bot').onclick = () => {
-  if (typeof THREE === 'undefined' || !THREE.WebGLRenderer) return alert('Сначала загрузите правильный three.min.js!');
+  if (typeof THREE === 'undefined' || !THREE.WebGLRenderer) return alert('Сначала загрузите three.min.js!');
   vsBot = true; isHost = true;
   document.getElementById('ui-overlay').style.display = 'none';
   document.getElementById('hud').style.display = 'block';
@@ -331,7 +424,7 @@ function equipRoundWeapon(key) {
   updateWeaponMesh(); updateHUD();
 }
 
-// ==================== 3D-МИР И КАМЕРА БЕЗ ПЕРЕВОРОТОВ ====================
+// ==================== 3D-МИР ====================
 let scene, camera, renderer, weaponGroup, enemyMesh;
 let playerPos, playerVel, enemyTargetPos;
 let yaw = 0, pitch = 0, hp = 100, botHp = 100, botShootTimer = 0, isGrounded = false;
@@ -369,7 +462,6 @@ function init3D() {
   sun.castShadow = true;
   scene.add(sun);
 
-  // Пол арены (идентификатор верха и низа)
   const floor = new THREE.Mesh(
     new THREE.PlaneGeometry(44, 44),
     new THREE.MeshStandardMaterial({ color: 0x333b48, roughness: 0.85 })
@@ -511,7 +603,7 @@ function updateWeaponMesh() {
   weaponGroup.position.set(0.25, -0.22, -0.45);
 }
 
-// ==================== УПРАВЛЕНИЕ И ДВИЖЕНИЕ СТРОГО ПО ВЗГЛЯДУ КАМЕРЫ ====================
+// ==================== УПРАВЛЕНИЕ ====================
 const keys = {}; let mouseDownLeft = false;
 function setupControls() {
   window.addEventListener('keydown', e => {
@@ -529,12 +621,10 @@ function setupControls() {
   document.addEventListener('mousemove', e => {
     if (document.pointerLockElement !== document.body) return;
     const sens = isZoomed ? 0.0008 : 0.0022;
-    // Защита от скачков мыши при захвате курсора
     const mx = Math.max(-120, Math.min(120, e.movementX));
     const my = Math.max(-120, Math.min(120, e.movementY));
     yaw -= mx * sens;
     pitch -= my * sens;
-    // Жёсткое ограничение наклона вверх-вниз (не даёт перевернуть камеру вверх ногами)
     const maxPitch = Math.PI / 2 - 0.12;
     pitch = Math.max(-maxPitch, Math.min(maxPitch, pitch));
   });
@@ -661,14 +751,12 @@ function animate() {
     const crouching = keys['ControlLeft'] || keys['KeyC'];
     const targetEyeY = crouching ? 1.05 : 1.7;
 
-    // Сначала обновляем ориентацию камеры
     camera.up.set(0, 1, 0);
     camera.rotation.order = 'YXZ';
     camera.rotation.y = yaw;
     camera.rotation.x = pitch;
     camera.rotation.z = 0;
 
-    // Вычисляем направление взгляда прямо из камеры (игрок всегда идёт туда, куда смотрит)
     const forward = new THREE.Vector3();
     camera.getWorldDirection(forward);
     forward.y = 0;
@@ -725,7 +813,6 @@ function animate() {
 
     document.getElementById('speed-meter').innerText = `Скорость: ${Math.round(Math.hypot(playerVel.x, playerVel.z) * 35)} u/s`;
 
-    // Анимация оружия
     weaponGroup.position.z += (-0.45 - weaponGroup.position.z) * 12 * dt;
     if (isReloading) {
       weaponGroup.rotation.x = Math.sin(performance.now() * 0.008) * 0.4 - 0.3;
