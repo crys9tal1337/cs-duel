@@ -187,7 +187,7 @@ const joinInput = document.getElementById('join-input');
 
 if (typeof THREE === 'undefined' || !THREE.WebGLRenderer) {
   statusEl.style.color = '#f85149';
-  statusEl.innerText = 'Ошибка: скачайте классический three.min.js (r128) и загрузите в репозиторий!';
+  statusEl.innerText = 'Ошибка: файл three.min.js не найден или повреждён!';
 } else {
   statusEl.style.color = '#3fb950';
   statusEl.innerText = 'Ultra 3D-движок загружен! Можно создавать комнату или играть с ботом.';
@@ -924,3 +924,18 @@ function animate() {
     camera.rotation.z = camRoll;
 
     const forward = new THREE.Vector3();
+    camera.getWorldDirection(forward);
+    forward.y = 0;
+    if (forward.lengthSq() > 0.0001) forward.normalize();
+    else forward.set(0, 0, -1);
+
+    const right = new THREE.Vector3().crossVectors(forward, new THREE.Vector3(0, 1, 0)).normalize();
+
+    const wishDir = new THREE.Vector3();
+    if (keys['KeyW']) wishDir.add(forward);
+    if (keys['KeyS']) wishDir.sub(forward);
+    if (keys['KeyD']) wishDir.add(right);
+    if (keys['KeyA']) wishDir.sub(right);
+    if (wishDir.lengthSq() > 0) wishDir.normalize();
+
+    const baseSpeed = activeSlot ===
