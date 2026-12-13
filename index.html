@@ -21,11 +21,10 @@
       width: 100%; padding: 11px; margin: 5px 0; border: none; border-radius: 8px;
       font-size: 14px; font-weight: 600; cursor: pointer; transition: 0.15s;
     }
-    button:disabled { opacity: 0.45; cursor: not-allowed; }
     .btn-primary { background: #238636; color: #fff; }
-    .btn-primary:hover:not(:disabled) { background: #2ea043; }
+    .btn-primary:hover { background: #2ea043; }
     .btn-secondary { background: #1f6feb; color: #fff; }
-    .btn-secondary:hover:not(:disabled) { background: #388bfd; }
+    .btn-secondary:hover { background: #388bfd; }
     .btn-gray { background: #30363d; color: #c9d1d9; font-size: 12px; padding: 8px; }
     input {
       width: 100%; padding: 10px; margin: 6px 0; border-radius: 8px;
@@ -95,15 +94,16 @@
     .w-ak { background: #292524; color: #fcd34d; }
     .w-awp { background: #3b0764; color: #f0abfc; }
   </style>
+  <script src="./three.min.js"></script>
 </head>
 <body>
 
 <div id="ui-overlay">
   <div class="panel">
     <h1>CS 1v1 ONLINE DUEL</h1>
-    <p class="sub">Дуэль 1 на 1 с другом по сети (Авто-ID)</p>
+    <p class="sub">Дуэль 1 на 1 с другом по сети</p>
 
-    <button class="btn-primary" id="btn-create" disabled>Создать комнату (Авто-ID)</button>
+    <button class="btn-primary" id="btn-create">Создать комнату (Авто-ID)</button>
     <div id="room-box">
       <div style="font-size:12px;color:#8b949e;">Код вашей комнаты:</div>
       <div id="room-id-text">------</div>
@@ -112,11 +112,11 @@
 
     <hr style="border-color:#30363d;margin:14px 0;">
     <input type="text" id="join-input" placeholder="ВВЕДИТЕ КОД КОМНАТЫ" maxlength="10" />
-    <button class="btn-secondary" id="btn-join" disabled>Подключиться к другу</button>
+    <button class="btn-secondary" id="btn-join">Подключиться к другу</button>
 
-    <div id="status-text">Загрузка 3D-движка...</div>
+    <div id="status-text">Проверка движка...</div>
 
-    <button class="btn-gray" id="btn-bot" style="margin-top:10px;" disabled>Тренировка 1 на 1 против Бота</button>
+    <button class="btn-gray" id="btn-bot" style="margin-top:10px;">Тренировка 1 на 1 против Бота</button>
 
     <div class="controls-hint">
       <b>Управление (CS2):</b><br>
@@ -149,77 +149,27 @@
 <script>
 const statusEl = document.getElementById('status-text');
 const joinInput = document.getElementById('join-input');
-const btnCreate = document.getElementById('btn-create');
-const btnJoin = document.getElementById('btn-join');
-const btnBot = document.getElementById('btn-bot');
 
-const THREE_MIRRORS = [
-  atob('aHR0cHM6Ly9jZG5qcy5jbG91ZGZsYXJlLmNvbS9hamF4L2xpYnMvdGhyZWUuanMvcjEyOC90aHJlZS5taW4uanM='),
-  atob('aHR0cHM6Ly9jZG4uanNkZWxpdnIubmV0L25wbS90aHJlZUAwLjEyOC4wL2J1aWxkL3RocmVlLm1pbi5qcw=='),
-  atob('aHR0cHM6Ly91bnBrZy5jb20vdGhyZWVAMC4xMjguMC9idWlsZC90aHJlZS5taW4uanM='),
-  atob('aHR0cHM6Ly9saWIuYm9vdGNkbi5uZXQvdGhyZWUuanMvcjEyOC90aHJlZS5taW4uanM=')
-];
-
-const MQTT_MIRRORS = [
-  atob('aHR0cHM6Ly9jZG5qcy5jbG91ZGZsYXJlLmNvbS9hamF4L2xpYnMvbXF0dC81LjMuNS9tcXR0Lm1pbi5qcw=='),
-  atob('aHR0cHM6Ly9jZG4uanNkZWxpdnIubmV0L25wbS9tcXR0QDUuMy41L2Rpc3QvbXF0dC5taW4uanM='),
-  atob('aHR0cHM6Ly91bnBrZy5jb20vbXF0dEA1LjMuNS9kaXN0L21xdHQubWluLmpz')
-];
-
-const BROKERS = [
-  atob('d3NzOi8vYnJva2VyLmVtcXguaW86ODA4NC9tcXR0'),
-  atob('d3NzOi8vYnJva2VyLmhpdmVtcS5jb206ODg4NC9tcXR0')
-];
-
-const ICE_CFG = {
-  iceServers: [
-    { urls: atob('c3R1bjpzdHVuLmwuZ29vZ2xlLmNvbToxOTMwMg==') },
-    { urls: atob('c3R1bjpzdHVuLmNsb3VkZmxhcmUuY29tOjM0Nzg=') }
-  ]
-};
-
-async function loadFromMirrors(list) {
-  for (const url of list) {
-    try {
-      await new Promise((res, rej) => {
-        const s = document.createElement('script');
-        s.src = url;
-        s.onload = res;
-        s.onerror = rej;
-        document.head.appendChild(s);
-      });
-      return true;
-    } catch (e) {}
-  }
-  return false;
+if (typeof THREE === 'undefined') {
+  statusEl.style.color = '#f85149';
+  statusEl.innerText = 'Ошибка: загрузите файл three.min.js в папку с index.html на GitHub!';
+} else {
+  statusEl.style.color = '#3fb950';
+  statusEl.innerText = '3D-движок загружен! Можно играть.';
 }
-
-(async function boot() {
-  const threeOk = await loadFromMirrors(THREE_MIRRORS);
-  if (!threeOk || typeof THREE === 'undefined') {
-    statusEl.style.color = '#f85149';
-    statusEl.innerText = 'Ошибка: браузер не смог скачать 3D-движок Three.js. Попробуйте включить/выключить VPN.';
-    return;
-  }
-  btnBot.disabled = false;
-  statusEl.innerText = '3D готово! Загрузка сетевого модуля...';
-
-  const mqttOk = await loadFromMirrors(MQTT_MIRRORS);
-  if (mqttOk && typeof mqtt !== 'undefined') {
-    btnCreate.disabled = false;
-    btnJoin.disabled = false;
-    statusEl.style.color = '#3fb950';
-    statusEl.innerText = 'Всё загружено! Можно создавать комнату или играть с ботом.';
-  } else {
-    statusEl.innerText = 'Сетевой модуль недоступен, но доступна тренировка с Ботом.';
-  }
-})();
 
 const urlParams = new URLSearchParams(window.location.search);
 if (urlParams.get('room')) joinInput.value = urlParams.get('room').toUpperCase();
 
-let mqttClient = null, pc = null, dc = null;
-let isHost = false, vsBot = false, myScore = 0, enemyScore = 0, roomTopic = '';
+let ws = null, pc = null, dc = null;
+let isHost = false, vsBot = false, myScore = 0, enemyScore = 0, roomCode = '';
+
+const ICE_CFG = {
+  iceServers: [
+    { urls: 'stun:google.com' },
+    { urls: 'stun:cloudflare.com' }
+  ]
+};
 
 function genRoomCode() {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -228,27 +178,29 @@ function genRoomCode() {
   return res;
 }
 
-function connectBroker(onReady) {
-  if (mqttClient) mqttClient.end(true);
-  mqttClient = mqtt.connect(BROKERS[0], { connectTimeout: 6000 });
-  let connected = false;
-  mqttClient.on('connect', () => { connected = true; onReady(); });
-  mqttClient.on('error', () => {
-    if (!connected) {
-      mqttClient.end(true);
-      statusEl.innerText = 'Переключение на резервный сервер...';
-      mqttClient = mqtt.connect(BROKERS[1], { connectTimeout: 7000 });
-      mqttClient.on('connect', onReady);
-      mqttClient.on('error', () => { statusEl.innerText = 'Сервер не отвечает. Проверьте сеть.'; });
-    }
-  });
+// Бесплатный публичный WebSocket-ретранслятор (работает без внешних библиотек)
+function connectSignal(code, onOpen) {
+  if (ws) ws.close();
+  const channel = 'cs1v1_duel_' + code;
+  ws = new WebSocket('wss://socketsbay.com/wss/v2/1/demo/');
+  ws.onopen = () => onOpen(channel);
+  ws.onerror = () => {
+    statusEl.style.color = '#f85149';
+    statusEl.innerText = 'Сигнальный сервер временно недоступен. Попробуйте тренировку с ботом.';
+  };
 }
 
-function createPeerConnection() {
+function sendSignal(channel, payload) {
+  if (ws && ws.readyState === WebSocket.OPEN) {
+    ws.send(JSON.stringify({ ch: channel, ...payload }));
+  }
+}
+
+function createPeerConnection(channel) {
   pc = new RTCPeerConnection(ICE_CFG);
   pc.onicecandidate = e => {
-    if (e.candidate && mqttClient && mqttClient.connected) {
-      mqttClient.publish(roomTopic, JSON.stringify({ sender: isHost ? 'host' : 'guest', type: 'ice', candidate: e.candidate }));
+    if (e.candidate) {
+      sendSignal(channel, { sender: isHost ? 'host' : 'guest', type: 'ice', candidate: e.candidate });
     }
   };
   pc.ondatachannel = e => { dc = e.channel; setupDataChannel(); };
@@ -256,7 +208,7 @@ function createPeerConnection() {
 
 function setupDataChannel() {
   dc.onopen = () => {
-    if (mqttClient) mqttClient.end();
+    if (ws) ws.close();
     document.getElementById('ui-overlay').style.display = 'none';
     document.getElementById('hud').style.display = 'block';
     init3D();
@@ -266,74 +218,75 @@ function setupDataChannel() {
   dc.onclose = () => alert('Соперник отключился от матча.');
 }
 
-btnCreate.onclick = () => {
+document.getElementById('btn-create').onclick = () => {
+  if (typeof THREE === 'undefined') return alert('Сначала загрузите three.min.js в репозиторий!');
   isHost = true;
-  const code = genRoomCode();
-  roomTopic = 'cs1v1duel_room_' + code;
+  roomCode = genRoomCode();
   statusEl.innerText = 'Создание комнаты...';
 
-  connectBroker(() => {
+  connectSignal(roomCode, channel => {
     document.getElementById('room-box').style.display = 'block';
-    document.getElementById('room-id-text').innerText = code;
-    statusEl.innerText = 'Комната создана! Ждём подключения друга...';
+    document.getElementById('room-id-text').innerText = roomCode;
+    statusEl.innerText = 'Комната создана! Ждём друга...';
 
     document.getElementById('btn-copy-link').onclick = () => {
-      const link = `${window.location.origin}${window.location.pathname}?room=${code}`;
+      const link = `${window.location.origin}${window.location.pathname}?room=${roomCode}`;
       navigator.clipboard.writeText(link);
-      statusEl.innerText = 'Ссылка скопирована! Отправьте её другу.';
+      statusEl.innerText = 'Ссылка скопирована! Отправьте другу.';
     };
 
-    mqttClient.subscribe(roomTopic);
-    mqttClient.on('message', async (topic, message) => {
-      const msg = JSON.parse(message.toString());
-      if (msg.sender === 'host') return;
+    ws.onmessage = async e => {
+      let msg;
+      try { msg = JSON.parse(e.data); } catch { return; }
+      if (msg.ch !== channel || msg.sender === 'host') return;
+
       if (msg.type === 'hello') {
-        statusEl.innerText = 'Друг найден! Устанавливаем соединение...';
-        createPeerConnection();
+        statusEl.innerText = 'Друг найден! Соединяем...';
+        createPeerConnection(channel);
         dc = pc.createDataChannel('game', { ordered: false, maxRetransmits: 0 });
         setupDataChannel();
         const offer = await pc.createOffer();
         await pc.setLocalDescription(offer);
-        mqttClient.publish(roomTopic, JSON.stringify({ sender: 'host', type: 'offer', sdp: offer }));
+        sendSignal(channel, { sender: 'host', type: 'offer', sdp: offer });
       } else if (msg.type === 'answer' && pc) {
         await pc.setRemoteDescription(new RTCSessionDescription(msg.sdp));
       } else if (msg.type === 'ice' && pc) {
         await pc.addIceCandidate(new RTCIceCandidate(msg.candidate)).catch(() => {});
       }
-    });
+    };
   });
 };
 
-btnJoin.onclick = () => {
+document.getElementById('btn-join').onclick = () => {
+  if (typeof THREE === 'undefined') return alert('Сначала загрузите three.min.js в репозиторий!');
   const code = joinInput.value.trim().toUpperCase();
-  if (!code) return alert('Введите 6-значный код комнаты друга!');
+  if (!code) return alert('Введите код комнаты друга!');
   isHost = false;
-  roomTopic = 'cs1v1duel_room_' + code;
-  statusEl.innerText = 'Поиск комнаты ' + code + '...';
+  roomCode = code;
+  statusEl.innerText = 'Подключение к комнате ' + code + '...';
 
-  connectBroker(() => {
-    mqttClient.subscribe(roomTopic, () => {
-      statusEl.innerText = 'Подключение к хосту...';
-      mqttClient.publish(roomTopic, JSON.stringify({ sender: 'guest', type: 'hello' }));
-    });
-    mqttClient.on('message', async (topic, message) => {
-      const msg = JSON.parse(message.toString());
-      if (msg.sender === 'guest') return;
+  connectSignal(roomCode, channel => {
+    sendSignal(channel, { sender: 'guest', type: 'hello' });
+    ws.onmessage = async e => {
+      let msg;
+      try { msg = JSON.parse(e.data); } catch { return; }
+      if (msg.ch !== channel || msg.sender === 'guest') return;
+
       if (msg.type === 'offer') {
-        statusEl.innerText = 'Обмен данными соединения...';
-        createPeerConnection();
+        createPeerConnection(channel);
         await pc.setRemoteDescription(new RTCSessionDescription(msg.sdp));
         const answer = await pc.createAnswer();
         await pc.setLocalDescription(answer);
-        mqttClient.publish(roomTopic, JSON.stringify({ sender: 'guest', type: 'answer', sdp: answer }));
+        sendSignal(channel, { sender: 'guest', type: 'answer', sdp: answer });
       } else if (msg.type === 'ice' && pc) {
         await pc.addIceCandidate(new RTCIceCandidate(msg.candidate)).catch(() => {});
       }
-    });
+    };
   });
 };
 
-btnBot.onclick = () => {
+document.getElementById('btn-bot').onclick = () => {
+  if (typeof THREE === 'undefined') return alert('Сначала загрузите three.min.js в репозиторий!');
   vsBot = true; isHost = true;
   document.getElementById('ui-overlay').style.display = 'none';
   document.getElementById('hud').style.display = 'block';
@@ -383,49 +336,44 @@ let enemyTargetPos = new THREE.Vector3(0, 0, -14), enemyTargetYaw = 0, enemyCrou
 const colliders = [], tracers = [];
 
 function init3D() {
-  try {
-    scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x1b222c);
-    scene.fog = new THREE.Fog(0x1b222c, 18, 70);
-    camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 100);
-    camera.rotation.order = 'YXZ';
+  scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x1b222c);
+  scene.fog = new THREE.Fog(0x1b222c, 18, 70);
+  camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 100);
+  camera.rotation.order = 'YXZ';
 
-    renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-    renderer.setSize(window.innerWidth, window.innerHeight);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-    renderer.shadowMap.enabled = true;
-    renderer.domElement.style.position = 'fixed';
-    renderer.domElement.style.inset = '0';
-    renderer.domElement.style.zIndex = '1';
-    document.body.appendChild(renderer.domElement);
+  renderer = new THREE.WebGLRenderer({ antialias: true });
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.shadowMap.enabled = true;
+  renderer.domElement.style.position = 'fixed';
+  renderer.domElement.style.inset = '0';
+  renderer.domElement.style.zIndex = '1';
+  document.body.appendChild(renderer.domElement);
 
-    scene.add(new THREE.AmbientLight(0xffffff, 0.7));
-    const dirLight = new THREE.DirectionalLight(0xfff5e4, 1.0);
-    dirLight.position.set(15, 25, 10);
-    dirLight.castShadow = true;
-    scene.add(dirLight);
+  scene.add(new THREE.AmbientLight(0xffffff, 0.7));
+  const dirLight = new THREE.DirectionalLight(0xfff5e4, 1.0);
+  dirLight.position.set(15, 25, 10);
+  dirLight.castShadow = true;
+  scene.add(dirLight);
 
-    const floor = new THREE.Mesh(
-      new THREE.PlaneGeometry(44, 44),
-      new THREE.MeshStandardMaterial({ color: 0x373e47, roughness: 0.85 })
-    );
-    floor.rotation.x = -Math.PI / 2;
-    floor.receiveShadow = true;
-    scene.add(floor);
+  const floor = new THREE.Mesh(
+    new THREE.PlaneGeometry(44, 44),
+    new THREE.MeshStandardMaterial({ color: 0x373e47, roughness: 0.85 })
+  );
+  floor.rotation.x = -Math.PI / 2;
+  floor.receiveShadow = true;
+  scene.add(floor);
 
-    buildArena();
-    weaponGroup = new THREE.Group();
-    camera.add(weaponGroup);
-    scene.add(camera);
+  buildArena();
+  weaponGroup = new THREE.Group();
+  camera.add(weaponGroup);
+  scene.add(camera);
 
-    enemyMesh = createHumanModel(0xd9383a);
-    scene.add(enemyMesh);
+  enemyMesh = createHumanModel(0xd9383a);
+  scene.add(enemyMesh);
 
-    setupControls();
-    animate();
-  } catch (err) {
-    alert('Ошибка запуска 3D (WebGL): ' + err.message);
-  }
+  setupControls();
+  animate();
 }
 
 function addBox(x, y, z, w, h, d, color = 0x545d68) {
