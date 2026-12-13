@@ -122,7 +122,7 @@
 <div id="ui-overlay">
   <div class="panel">
     <h1>CS 1v1 ONLINE DUEL</h1>
-    <p class="sub">Улучшенная 3D-графика PBR и анимации в стиле CS2</p>
+    <p class="sub">Ultra 3D-графика PBR, анимации CS2 и звуки выстрелов</p>
 
     <button class="btn-primary" id="btn-create">Создать комнату (Авто-ID)</button>
     <div id="room-box">
@@ -135,7 +135,7 @@
     <input type="text" id="join-input" placeholder="ВВЕДИТЕ КОД КОМНАТЫ" maxlength="10" />
     <button class="btn-secondary" id="btn-join">Подключиться к другу</button>
 
-    <div id="status-text">Проверка 3D-движка...</div>
+    <div id="status-text">Загрузка...</div>
 
     <button class="btn-gray" id="btn-toggle-manual" style="margin-top:8px;">Прямое подключение кодом (без серверов)</button>
     <div id="manual-box">
@@ -190,9 +190,93 @@ if (typeof THREE === 'undefined' || !THREE.WebGLRenderer) {
   statusEl.innerText = 'Ошибка: файл three.min.js не найден или повреждён!';
 } else {
   statusEl.style.color = '#3fb950';
-  statusEl.innerText = 'Ultra 3D-движок загружен! Можно создавать комнату или играть с ботом.';
+  statusEl.innerText = 'Ultra 3D-движок готов! Создайте комнату или запустите тренировку.';
 }
 
+// ==================== СИНТЕЗАТОР ЗВУКОВ CS2 (Web Audio API) ====================
+let audioCtx = null;
+function playSfx(type) {
+  try {
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    const now = audioCtx.currentTime;
+
+    if (type === 'deagle' || type === 'ak47' || type === 'awp') {
+      const dur = type === 'awp' ? 0.55 : (type === 'deagle' ? 0.32 : 0.18);
+      const bufSize = Math.floor(audioCtx.sampleRate * dur);
+      const buf = audioCtx.createBuffer(1, bufSize, audioCtx.sampleRate);
+      const data = buf.getChannelData(0);
+      for (let i = 0; i < bufSize; i++) {
+        data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (audioCtx.sampleRate * (dur * 0.25)));
+      }
+      const noise = audioCtx.createBufferSource();
+      noise.buffer = buf;
+
+      const filter = audioCtx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(type === 'awp' ? 1400 : (type === 'deagle' ? 2200 : 2800), now);
+      filter.frequency.exponentialRampToValueAtTime(140, now + dur);
+
+      const gain = audioCtx.createGain();
+      gain.gain.setValueAtTime(type === 'awp' ? 0.5 : 0.35, now);
+      gain.gain.exponentialRampToValueAtTime(0.01, now + dur);
+
+      noise.connect(filter);
+      filter.connect(gain);
+      gain.connect(audioCtx.destination);
+      noise.start(now);
+
+      const osc = audioCtx.createOscillator();
+      const oscGain = audioCtx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(type === 'awp' ? 110 : 150, now);
+      osc.frequency.exponentialRampToValueAtTime(32, now + 0.15);
+      oscGain.gain.setValueAtTime(0.45, now);
+      oscGain.gain.exponentialRampToValueAtTime(0.01, now + 0.15);
+      osc.connect(oscGain);
+      oscGain.connect(audioCtx.destination);
+      osc.start(now);
+      osc.stop(now + 0.16);
+    } else if (type === 'knife') {
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(520, now);
+      osc.frequency.exponentialRampToValueAtTime(180, now + 0.14);
+      gain.gain.setValueAtTime(0.2, now);
+      gain.gain.exponentialRampToValueAtTime(0.01, now + 0.14);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start(now);
+      osc.stop(now + 0.15);
+    } else if (type === 'hit') {
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = 'square';
+      osc.frequency.setValueAtTime(1250, now);
+      gain.gain.setValueAtTime(0.15, now);
+      gain.gain.exponentialRampToValueAtTime(0.01, now + 0.06);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start(now);
+      osc.stop(now + 0.065);
+    } else if (type === 'reload') {
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(320, now);
+      osc.frequency.setValueAtTime(480, now + 0.12);
+      gain.gain.setValueAtTime(0.12, now);
+      gain.gain.exponentialRampToValueAtTime(0.01, now + 0.25);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start(now);
+      osc.stop(now + 0.26);
+    }
+  } catch (err) {}
+}
+
+// ==================== СЕТЬ ====================
 const urlParams = new URLSearchParams(window.location.search);
 if (urlParams.get('room')) joinInput.value = urlParams.get('room').toUpperCase();
 
@@ -227,7 +311,7 @@ function listenSignal(topic, onMessage, onOpen, onError) {
     try {
       const wrapper = JSON.parse(e.data);
       if (wrapper.event === 'message' && wrapper.message) onMessage(JSON.parse(wrapper.message));
-    } catch {}
+    } catch (err) {}
   };
 }
 
@@ -370,7 +454,7 @@ document.getElementById('btn-manual-accept').onclick = async () => {
       await pc.setRemoteDescription(desc);
       statusEl.innerText = 'Соединение устанавливается...';
     }
-  } catch { alert('Неверный ключ. Скопируйте его полностью.'); }
+  } catch (err) { alert('Неверный ключ. Скопируйте его полностью.'); }
 };
 
 document.getElementById('btn-bot').onclick = () => {
@@ -384,6 +468,7 @@ document.getElementById('btn-bot').onclick = () => {
 
 function sendNet(data) { if (dc && dc.readyState === 'open') dc.send(JSON.stringify(data)); }
 
+// ==================== ОРУЖИЕ И РУЛЕТКА ====================
 const WEAPONS = {
   deagle: { name: 'Desert Eagle', dmg: 45, rate: 0.35, ammo: 7, reload: 1.5, auto: false },
   ak47:   { name: 'АК-47', dmg: 27, rate: 0.11, ammo: 30, reload: 2.0, auto: true },
@@ -425,6 +510,7 @@ function equipRoundWeapon(key) {
   updateWeaponMesh(); updateHUD();
 }
 
+// ==================== ПРОЦЕДУРНЫЕ PBR-ТЕКСТУРЫ ====================
 function makeTexture(type) {
   const c = document.createElement('canvas');
   c.width = 512; c.height = 512;
@@ -478,6 +564,7 @@ function makeTexture(type) {
   return tex;
 }
 
+// ==================== 3D-МИР И МОДЕЛИ ====================
 let scene, camera, renderer, weaponGroup, enemyMesh, muzzleLight, muzzleMesh;
 let animParts = { bolt: null, mag: null, blade: null, legL: null, legR: null, armR: null };
 let playerPos, playerVel, enemyTargetPos;
@@ -733,6 +820,7 @@ function updateWeaponMesh() {
   weaponGroup.position.set(0.25, -0.22, -0.45);
 }
 
+// ==================== ЧАСТИЦЫ ====================
 function spawnShellCasing() {
   const geo = new THREE.CylinderGeometry(0.008, 0.008, 0.032, 8);
   const mat = new THREE.MeshStandardMaterial({ color: 0xfbbf24, metalness: 0.9, roughness: 0.2 });
@@ -754,7 +842,10 @@ function spawnImpactSparks(point) {
   }
 }
 
-const keys = {}; let mouseDownLeft = false;
+// ==================== УПРАВЛЕНИЕ ====================
+const keys = {};
+let mouseDownLeft = false;
+
 function setupControls() {
   window.addEventListener('keydown', e => {
     keys[e.code] = true;
@@ -763,7 +854,7 @@ function setupControls() {
     if (e.code === 'Digit3' && activeSlot !== 3) { activeSlot = 3; isZoomed = false; drawProgress = 1.0; updateZoomVisual(); updateWeaponMesh(); updateHUD(); }
     if (e.code === 'KeyF' && !isReloading) { isInspecting = true; inspectProgress = 1.0; }
     if (e.code === 'KeyR' && activeSlot === 1 && !isReloading && ammo < WEAPONS[currentWeaponKey].ammo) {
-      isReloading = true; isInspecting = false; updateHUD();
+      isReloading = true; isInspecting = false; playSfx('reload'); updateHUD();
       setTimeout(() => { ammo = WEAPONS[currentWeaponKey].ammo; isReloading = false; updateHUD(); }, WEAPONS[currentWeaponKey].reload * 1000);
     }
   });
@@ -801,6 +892,7 @@ function updateZoomVisual() {
 }
 
 function showHitmarker() {
+  playSfx('hit');
   const hm = document.getElementById('hitmarker');
   hm.style.opacity = '1';
   setTimeout(() => { hm.style.opacity = '0'; }, 140);
@@ -816,6 +908,7 @@ function tryShoot() {
   weaponGroup.rotation.x += 0.12;
   boltKick = 1.0;
   muzzleFlashTimer = 0.05;
+  playSfx(currentWeaponKey);
   spawnShellCasing();
   updateHUD();
 
@@ -852,93 +945,4 @@ function tryShoot() {
 
 function tryKnifeAttack(dmg) {
   const now = performance.now() / 1000; if (now - lastShotTime < 0.45) return;
-  lastShotTime = now; slashProgress = 1.0; isInspecting = false;
-  if (playerPos.distanceTo(enemyTargetPos) < 2.6) {
-    showHitmarker();
-    spawnImpactSparks(enemyTargetPos.clone().add(new THREE.Vector3(0, 1.2, 0)));
-    if (vsBot) {
-      botHp = Math.max(0, botHp - dmg);
-      if (botHp === 0) { myScore++; updateScoreUI(); setTimeout(startNewRound, 1200); }
-    } else {
-      sendNet({ type: 'shoot', from: camera.position.toArray(), to: enemyTargetPos.toArray(), damage: dmg });
-    }
-  }
-}
-
-function spawnTracer(start, end) {
-  const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([start, end]), new THREE.LineBasicMaterial({ color: 0xffe066 }));
-  scene.add(line); tracers.push({ mesh: line, life: 0.1 });
-}
-
-function handleNetworkData(data) {
-  if (data.type === 'round_start') runWheelAnimation(data.weapon);
-  else if (data.type === 'state') { enemyTargetPos.set(data.x, data.y, data.z); enemyTargetYaw = data.yaw; enemyCrouch = data.crouch; }
-  else if (data.type === 'shoot') {
-    spawnTracer(new THREE.Vector3(...data.from), new THREE.Vector3(...data.to));
-    spawnImpactSparks(new THREE.Vector3(...data.to));
-    if (data.damage > 0 && hp > 0) {
-      hp = Math.max(0, hp - data.damage); updateHUD();
-      const df = document.getElementById('damage-flash');
-      df.style.opacity = '1'; setTimeout(() => { df.style.opacity = '0'; }, 220);
-      if (hp === 0) {
-        enemyScore++; updateScoreUI(); sendNet({ type: 'i_died' });
-        if (isHost) setTimeout(startNewRound, 1500);
-      }
-    }
-  } else if (data.type === 'i_died') {
-    myScore++; updateScoreUI(); if (isHost) setTimeout(startNewRound, 1500);
-  }
-}
-
-function resetPositions() {
-  hp = 100; botHp = 100;
-  playerPos.set(0, 1.7, isHost ? 14 : -14); yaw = isHost ? 0 : Math.PI; pitch = 0; playerVel.set(0, 0, 0);
-  enemyTargetPos.set(0, 0, isHost ? -14 : 14);
-  updateHUD();
-}
-
-function updateHUD() {
-  document.getElementById('hp-val').innerText = hp;
-  document.getElementById('weapon-name').innerText = activeSlot === 3 ? 'M9 Bayonet' : WEAPONS[currentWeaponKey].name;
-  document.getElementById('ammo-val').innerText = activeSlot === 3 ? '∞' : (isReloading ? 'Перезарядка...' : `${ammo}/${WEAPONS[currentWeaponKey].ammo}`);
-}
-function updateScoreUI() { document.getElementById('score-me').innerText = myScore; document.getElementById('score-enemy').innerText = enemyScore; }
-
-function updateMovement(dt) {
-  if (mouseDownLeft && activeSlot === 1 && WEAPONS[currentWeaponKey].auto) tryShoot();
-  const crouching = Boolean(keys.ControlLeft || keys.KeyC);
-  const targetEyeY = crouching ? 1.05 : 1.7;
-
-  let targetRoll = 0;
-  if (keys.KeyA) targetRoll = 0.022;
-  if (keys.KeyD) targetRoll = -0.022;
-  camRoll += (targetRoll - camRoll) * 10 * dt;
-
-  camera.up.set(0, 1, 0);
-  camera.rotation.order = 'YXZ';
-  camera.rotation.y = yaw;
-  camera.rotation.x = pitch;
-  camera.rotation.z = camRoll;
-
-  const forward = new THREE.Vector3();
-  camera.getWorldDirection(forward);
-  forward.y = 0;
-  if (forward.lengthSq() > 0.0001) forward.normalize();
-  else forward.set(0, 0, -1);
-
-  const right = new THREE.Vector3().crossVectors(forward, new THREE.Vector3(0, 1, 0)).normalize();
-
-  const wishDir = new THREE.Vector3();
-  if (keys.KeyW) wishDir.add(forward);
-  if (keys.KeyS) wishDir.sub(forward);
-  if (keys.KeyD) wishDir.add(right);
-  if (keys.KeyA) wishDir.sub(right);
-  if (wishDir.lengthSq() > 0) wishDir.normalize();
-
-  const baseSpeed = activeSlot === 3 ? 9.5 : (crouching ? 4.0 : 7.5);
-  if (isGrounded) {
-    playerVel.x = wishDir.x * baseSpeed;
-    playerVel.z = wishDir.z * baseSpeed;
-    if (keys.Space) {
-      playerVel.y = 7.6; isGrounded = false;
-      
+  lastShot
