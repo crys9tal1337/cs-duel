@@ -159,7 +159,6 @@
 const statusEl = document.getElementById('status-text');
 const joinInput = document.getElementById('join-input');
 
-// Проверка загрузки классической версии Three.js
 if (typeof THREE === 'undefined' || !THREE.WebGLRenderer) {
   statusEl.style.color = '#f85149';
   statusEl.innerText = 'Ошибка: скачайте классический three.min.js (r128) и загрузите в репозиторий!';
@@ -171,7 +170,7 @@ if (typeof THREE === 'undefined' || !THREE.WebGLRenderer) {
 const urlParams = new URLSearchParams(window.location.search);
 if (urlParams.get('room')) joinInput.value = urlParams.get('room').toUpperCase();
 
-// ==================== СЕТЬ (WebRTC + WebSocket) ====================
+// ==================== СЕТЬ ====================
 let ws = null, pc = null, dc = null;
 let isHost = false, vsBot = false, myScore = 0, enemyScore = 0, roomCode = '';
 
@@ -196,7 +195,7 @@ function connectSignal(code, onOpen) {
   ws.onopen = () => onOpen(channel);
   ws.onerror = () => {
     statusEl.style.color = '#f85149';
-    statusEl.innerText = 'Сигнальный сервер временно недоступен. Попробуйте тренировку с ботом.';
+    statusEl.innerText = 'Сигнальный сервер недоступен. Попробуйте тренировку с ботом.';
   };
 }
 
@@ -299,7 +298,7 @@ const WEAPONS = {
   awp:    { name: 'Снайперская винтовка', dmg: 100, rate: 1.3, ammo: 5, reload: 2.4, auto: false }
 };
 let currentWeaponKey = 'deagle', activeSlot = 1, ammo = 7, isReloading = false;
-let isInspecting = false, inspectTimer = 0, reloadAnim = 0, lastShotTime = 0, isZoomed = false, canPlay = false;
+let isInspecting = false, inspectTimer = 0, lastShotTime = 0, isZoomed = false, canPlay = false;
 
 function rollWeaponKey() { const r = Math.random() * 100; return r < 10 ? 'awp' : (r < 50 ? 'ak47' : 'deagle'); }
 function startNewRound() { const chosen = rollWeaponKey(); sendNet({ type: 'round_start', weapon: chosen }); runWheelAnimation(chosen); }
@@ -332,7 +331,7 @@ function equipRoundWeapon(key) {
   updateWeaponMesh(); updateHUD();
 }
 
-// ==================== НАСТОЯЩИЙ 3D-МИР (Three.js) ====================
+// ==================== 3D-МИР И КАМЕРА БЕЗ ПЕРЕВОРОТОВ ====================
 let scene, camera, renderer, weaponGroup, enemyMesh;
 let playerPos, playerVel, enemyTargetPos;
 let yaw = 0, pitch = 0, hp = 100, botHp = 100, botShootTimer = 0, isGrounded = false;
@@ -351,6 +350,7 @@ function init3D() {
   scene.fog = new THREE.Fog(0x1b2432, 18, 75);
 
   camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 100);
+  camera.up.set(0, 1, 0);
   camera.rotation.order = 'YXZ';
 
   renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -363,16 +363,13 @@ function init3D() {
   renderer.domElement.style.zIndex = '1';
   document.body.appendChild(renderer.domElement);
 
-  // Освещение
   scene.add(new THREE.AmbientLight(0xffffff, 0.65));
   const sun = new THREE.DirectionalLight(0xfff4e0, 1.1);
   sun.position.set(16, 28, 14);
   sun.castShadow = true;
-  sun.shadow.mapSize.width = 1024;
-  sun.shadow.mapSize.height = 1024;
   scene.add(sun);
 
-  // Пол арены с сеткой
+  // Пол арены (идентификатор верха и низа)
   const floor = new THREE.Mesh(
     new THREE.PlaneGeometry(44, 44),
     new THREE.MeshStandardMaterial({ color: 0x333b48, roughness: 0.85 })
@@ -380,7 +377,7 @@ function init3D() {
   floor.rotation.x = -Math.PI / 2;
   floor.receiveShadow = true;
   scene.add(floor);
-  scene.add(new THREE.GridHelper(44, 22, 0x484f58, 0x2a313c));
+  scene.add(new THREE.GridHelper(44, 22, 0x58a6ff, 0x2a313c));
 
   buildArena();
 
@@ -413,7 +410,6 @@ function buildArena() {
   addBox(-22, 3, 0, 1, 6, 44, 0x373e47);
   addBox(22, 3, 0, 1, 6, 44, 0x373e47);
 
-  // Укрытия
   addBox(-5, 1.15, 0, 3.2, 2.3, 1.6, 0x9e6b3b);
   addBox(5, 1.15, 0, 3.2, 2.3, 1.6, 0x9e6b3b);
   addBox(0, 0.7, -6, 4.0, 1.4, 1.2, 0x636e7b);
@@ -455,7 +451,6 @@ function updateWeaponMesh() {
   const rubber = new THREE.MeshStandardMaterial({ color: 0x161b22, roughness: 0.9 });
 
   if (activeSlot === 3) {
-    // Детализированный штык-нож M9 Bayonet
     const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.025, 0.16, 14), rubber);
     handle.rotation.x = Math.PI / 2;
     const pommel = new THREE.Mesh(new THREE.CylinderGeometry(0.027, 0.027, 0.02, 14), silver);
@@ -472,13 +467,11 @@ function updateWeaponMesh() {
   }
 
   if (currentWeaponKey === 'deagle') {
-    // Детализированный Desert Eagle с анатомической рукоятью
     const slide = new THREE.Mesh(new THREE.BoxGeometry(0.046, 0.056, 0.29), silver);
     const barrelRib = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.015, 0.28), metal);
     barrelRib.position.set(0, 0.032, -0.005);
     const frontSight = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.016, 0.016), metal);
     frontSight.position.set(0, 0.044, -0.13);
-    // Анатомическая рукоять с наклоном и накладками
     const grip = new THREE.Mesh(new THREE.BoxGeometry(0.038, 0.14, 0.064), metal);
     grip.position.set(0, -0.08, 0.082); grip.rotation.x = 0.27;
     const gripPanel = new THREE.Mesh(new THREE.BoxGeometry(0.044, 0.11, 0.052), rubber);
@@ -489,7 +482,6 @@ function updateWeaponMesh() {
     triggerGuard.position.set(0, -0.042, 0.015);
     weaponGroup.add(slide, barrelRib, frontSight, grip, gripPanel, baseplate, triggerGuard);
   } else if (currentWeaponKey === 'ak47') {
-    // Детализированный АК-47
     const receiver = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.072, 0.36), metal);
     const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.011, 0.36, 12), metal);
     barrel.rotation.x = Math.PI / 2; barrel.position.set(0, 0.015, -0.33);
@@ -505,7 +497,6 @@ function updateWeaponMesh() {
     mag.position.set(0, -0.11, -0.04); mag.rotation.x = -0.26;
     weaponGroup.add(receiver, barrel, gasTube, handguard, stock, pistolGrip, mag);
   } else {
-    // Детализированная снайперская винтовка (AWP)
     const body = new THREE.Mesh(new THREE.BoxGeometry(0.056, 0.082, 0.58), new THREE.MeshStandardMaterial({ color: 0x2d4a22, roughness: 0.6 }));
     const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.016, 0.48, 14), metal);
     barrel.rotation.x = Math.PI / 2; barrel.position.set(0, 0.022, -0.47);
@@ -520,7 +511,7 @@ function updateWeaponMesh() {
   weaponGroup.position.set(0.25, -0.22, -0.45);
 }
 
-// ==================== УПРАВЛЕНИЕ CS2 И БАНИХОП ====================
+// ==================== УПРАВЛЕНИЕ И ДВИЖЕНИЕ СТРОГО ПО ВЗГЛЯДУ КАМЕРЫ ====================
 const keys = {}; let mouseDownLeft = false;
 function setupControls() {
   window.addEventListener('keydown', e => {
@@ -529,8 +520,8 @@ function setupControls() {
     if (e.code === 'Digit3') { activeSlot = 3; isZoomed = false; updateZoomVisual(); updateWeaponMesh(); updateHUD(); }
     if (e.code === 'KeyF') { isInspecting = true; inspectTimer = 1.6; }
     if (e.code === 'KeyR' && activeSlot === 1 && !isReloading && ammo < WEAPONS[currentWeaponKey].ammo) {
-      isReloading = true; reloadAnim = WEAPONS[currentWeaponKey].reload; updateHUD();
-      setTimeout(() => { ammo = WEAPONS[currentWeaponKey].ammo; isReloading = false; reloadAnim = 0; updateHUD(); }, WEAPONS[currentWeaponKey].reload * 1000);
+      isReloading = true; updateHUD();
+      setTimeout(() => { ammo = WEAPONS[currentWeaponKey].ammo; isReloading = false; updateHUD(); }, WEAPONS[currentWeaponKey].reload * 1000);
     }
   });
   window.addEventListener('keyup', e => { keys[e.code] = false; });
@@ -538,8 +529,14 @@ function setupControls() {
   document.addEventListener('mousemove', e => {
     if (document.pointerLockElement !== document.body) return;
     const sens = isZoomed ? 0.0008 : 0.0022;
-    yaw -= e.movementX * sens;
-    pitch = Math.max(-1.48, Math.min(1.48, pitch - e.movementY * sens));
+    // Защита от скачков мыши при захвате курсора
+    const mx = Math.max(-120, Math.min(120, e.movementX));
+    const my = Math.max(-120, Math.min(120, e.movementY));
+    yaw -= mx * sens;
+    pitch -= my * sens;
+    // Жёсткое ограничение наклона вверх-вниз (не даёт перевернуть камеру вверх ногами)
+    const maxPitch = Math.PI / 2 - 0.12;
+    pitch = Math.max(-maxPitch, Math.min(maxPitch, pitch));
   });
 
   document.addEventListener('mousedown', e => {
@@ -664,8 +661,22 @@ function animate() {
     const crouching = keys['ControlLeft'] || keys['KeyC'];
     const targetEyeY = crouching ? 1.05 : 1.7;
 
-    const forward = new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw));
-    const right = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw));
+    // Сначала обновляем ориентацию камеры
+    camera.up.set(0, 1, 0);
+    camera.rotation.order = 'YXZ';
+    camera.rotation.y = yaw;
+    camera.rotation.x = pitch;
+    camera.rotation.z = 0;
+
+    // Вычисляем направление взгляда прямо из камеры (игрок всегда идёт туда, куда смотрит)
+    const forward = new THREE.Vector3();
+    camera.getWorldDirection(forward);
+    forward.y = 0;
+    if (forward.lengthSq() > 0.0001) forward.normalize();
+    else forward.set(0, 0, -1);
+
+    const right = new THREE.Vector3().crossVectors(forward, new THREE.Vector3(0, 1, 0)).normalize();
+
     const wishDir = new THREE.Vector3();
     if (keys['KeyW']) wishDir.add(forward);
     if (keys['KeyS']) wishDir.sub(forward);
@@ -711,12 +722,10 @@ function animate() {
     }
 
     camera.position.copy(playerPos);
-    camera.rotation.y = yaw;
-    camera.rotation.x = pitch;
 
     document.getElementById('speed-meter').innerText = `Скорость: ${Math.round(Math.hypot(playerVel.x, playerVel.z) * 35)} u/s`;
 
-    // Анимация оружия: возврат отдачи, перезарядка на R и осмотр на F
+    // Анимация оружия
     weaponGroup.position.z += (-0.45 - weaponGroup.position.z) * 12 * dt;
     if (isReloading) {
       weaponGroup.rotation.x = Math.sin(performance.now() * 0.008) * 0.4 - 0.3;
