@@ -103,9 +103,9 @@
   </div>
 </div>
 <script>
-const $ = id => document.getElementById(id);
-const statusEl = $('status-text');
-const joinInput = $('join-input');
+const el = id => document.getElementById(id);
+const statusEl = el('status-text');
+const joinInput = el('join-input');
 
 if (typeof THREE === 'undefined' || !THREE.WebGLRenderer) {
   statusEl.style.color = '#f85149';
@@ -158,8 +158,8 @@ function createPeerConnection(topic) {
 function setupDataChannel() {
   dc.onopen = () => {
     if (sse) sse.close();
-    $('ui-overlay').style.display = 'none';
-    $('hud').style.display = 'block';
+    el('ui-overlay').style.display = 'none';
+    el('hud').style.display = 'block';
     init3D();
     if (isHost) startNewRound();
   };
@@ -167,7 +167,7 @@ function setupDataChannel() {
   dc.onclose = () => alert('Соперник отключился от матча.');
 }
 
-$('btn-create').onclick = () => {
+el('btn-create').onclick = () => {
   if (typeof THREE === 'undefined' || !THREE.WebGLRenderer) return alert('Сначала загрузите three.min.js!');
   isHost = true; roomCode = genRoomCode();
   const topic = 'cs1v1duel_perm_' + roomCode;
@@ -189,22 +189,22 @@ $('btn-create').onclick = () => {
       await pc.addIceCandidate(new RTCIceCandidate(msg.candidate)).catch(() => {});
     }
   }, () => {
-    $('room-box').style.display = 'block';
-    $('room-id-text').innerText = roomCode;
+    el('room-box').style.display = 'block';
+    el('room-id-text').innerText = roomCode;
     statusEl.style.color = '#3fb950';
     statusEl.innerText = 'Комната создана! Отправьте код или ссылку другу.';
-    $('btn-copy-link').onclick = () => {
+    el('btn-copy-link').onclick = () => {
       navigator.clipboard.writeText(location.origin + location.pathname + '?room=' + roomCode);
       statusEl.innerText = 'Ссылка скопирована! Ждём входа друга...';
     };
   }, () => {
     statusEl.style.color = '#f85149';
     statusEl.innerText = 'Облако недоступно. Используйте «Прямое подключение кодом»!';
-    $('manual-box').style.display = 'block';
+    el('manual-box').style.display = 'block';
   });
 };
 
-$('btn-join').onclick = () => {
+el('btn-join').onclick = () => {
   if (typeof THREE === 'undefined' || !THREE.WebGLRenderer) return alert('Сначала загрузите three.min.js!');
   const code = joinInput.value.trim().toUpperCase();
   if (!code) return alert('Введите 6-значный код комнаты друга!');
@@ -230,21 +230,21 @@ $('btn-join').onclick = () => {
   }, () => {
     statusEl.style.color = '#f85149';
     statusEl.innerText = 'Облако недоступно. Используйте «Прямое подключение кодом»!';
-    $('manual-box').style.display = 'block';
+    el('manual-box').style.display = 'block';
   });
 };
 
-$('btn-toggle-manual').onclick = () => {
-  const b = $('manual-box');
+el('btn-toggle-manual').onclick = () => {
+  const b = el('manual-box');
   b.style.display = b.style.display === 'none' ? 'block' : 'none';
 };
 
-$('btn-manual-host').onclick = async () => {
+el('btn-manual-host').onclick = async () => {
   isHost = true; statusEl.style.color = '#d29922'; statusEl.innerText = 'Генерация ключа...';
   pc = new RTCPeerConnection(ICE_CFG);
   pc.onicecandidate = e => {
     if (!e.candidate) {
-      $('manual-out').value = btoa(JSON.stringify(pc.localDescription));
+      el('manual-out').value = btoa(JSON.stringify(pc.localDescription));
       statusEl.style.color = '#3fb950'; statusEl.innerText = 'Ключ готов! Скопируйте и отправьте другу.';
     }
   };
@@ -254,8 +254,8 @@ $('btn-manual-host').onclick = async () => {
   await pc.setLocalDescription(offer);
 };
 
-$('btn-manual-accept').onclick = async () => {
-  const raw = $('manual-in').value.trim();
+el('btn-manual-accept').onclick = async () => {
+  const raw = el('manual-in').value.trim();
   if (!raw) return alert('Вставьте ключ от друга!');
   try {
     const desc = JSON.parse(atob(raw));
@@ -265,7 +265,7 @@ $('btn-manual-accept').onclick = async () => {
       pc.ondatachannel = e => { dc = e.channel; setupDataChannel(); };
       pc.onicecandidate = e => {
         if (!e.candidate) {
-          $('manual-out').value = btoa(JSON.stringify(pc.localDescription));
+          el('manual-out').value = btoa(JSON.stringify(pc.localDescription));
           statusEl.style.color = '#3fb950'; statusEl.innerText = 'Скопируйте ответный ключ сверху и отправьте Хосту!';
         }
       };
@@ -278,14 +278,15 @@ $('btn-manual-accept').onclick = async () => {
   } catch { alert('Неверный ключ.'); }
 };
 
-$('btn-bot').onclick = () => {
+el('btn-bot').onclick = () => {
   if (typeof THREE === 'undefined' || !THREE.WebGLRenderer) return alert('Сначала загрузите three.min.js!');
   vsBot = true; isHost = true;
-  $('ui-overlay').style.display = 'none';
-  $('hud').style.display = 'block';
+  el('ui-overlay').style.display = 'none';
+  el('hud').style.display = 'block';
   init3D();
   startNewRound();
 };
+
 function sendNet(data) { if (dc && dc.readyState === 'open') dc.send(JSON.stringify(data)); }
 
 const WEAPONS = {
@@ -301,7 +302,7 @@ function startNewRound() { const chosen = rollWeaponKey(); sendNet({ type: 'roun
 
 function runWheelAnimation(chosenKey) {
   canPlay = false; isZoomed = false; updateZoomVisual();
-  const overlay = \(('wheel-overlay'), track =\)('wheel-track');
+  const overlay = el('wheel-overlay'), track = el('wheel-track');
   overlay.style.display = 'flex'; track.style.transition = 'none'; track.style.transform = 'translateX(0px)'; track.innerHTML = '';
   const pool = ['deagle','deagle','deagle','deagle','deagle','ak47','ak47','ak47','ak47','awp'];
   for (let i = 0; i < 35; i++) {
@@ -601,12 +602,12 @@ function setupControls() {
 function updateZoomVisual() {
   if (!camera) return;
   camera.fov = isZoomed ? 22 : 75; camera.updateProjectionMatrix();
-  \$('sniper-scope').style.display = isZoomed ? 'block' : 'none';
+  el('sniper-scope').style.display = isZoomed ? 'block' : 'none';
   if (weaponGroup) weaponGroup.visible = !isZoomed;
 }
 
 function showHitmarker() {
-  const hm = \$('hitmarker'); hm.style.opacity = '1';
+  const hm = el('hitmarker'); hm.style.opacity = '1';
   setTimeout(() => { hm.style.opacity = '0'; }, 140);
 }
 
@@ -683,11 +684,11 @@ function resetPositions() {
 }
 
 function updateHUD() {
-  \$('hp-val').innerText = hp;
-  \$('weapon-name').innerText = activeSlot === 3 ? 'M9 Bayonet' : WEAPONS[currentWeaponKey].name;
-  \$('ammo-val').innerText = activeSlot === 3 ? '∞' : (isReloading ? 'Перезарядка...' : ammo + '/' + WEAPONS[currentWeaponKey].ammo);
+  el('hp-val').innerText = hp;
+  el('weapon-name').innerText = activeSlot === 3 ? 'M9 Bayonet' : WEAPONS[currentWeaponKey].name;
+  el('ammo-val').innerText = activeSlot === 3 ? '∞' : (isReloading ? 'Перезарядка...' : ammo + '/' + WEAPONS[currentWeaponKey].ammo);
 }
-function updateScoreUI() { \(('score-me').innerText = myScore; \)('score-enemy').innerText = enemyScore; }
+function updateScoreUI() { el('score-me').innerText = myScore; el('score-enemy').innerText = enemyScore; }
 
 function animate() {
   requestAnimationFrame(animate);
@@ -745,7 +746,7 @@ function animate() {
     }
 
     camera.position.copy(playerPos);
-    \$('speed-meter').innerText = 'Скорость: ' + Math.round(Math.hypot(playerVel.x, playerVel.z) * 35) + ' u/s';
+    el('speed-meter').innerText = 'Скорость: ' + Math.round(Math.hypot(playerVel.x, playerVel.z) * 35) + ' u/s';
 
     weaponGroup.position.z += (-0.45 - weaponGroup.position.z) * 12 * dt;
     if (isReloading) {
@@ -766,4 +767,8 @@ function animate() {
       botShootTimer -= dt;
       if (botShootTimer <= 0) {
         botShootTimer = 1.4;
-        spawn
+        const bHead = enemyTargetPos.clone().add(new THREE.Vector3(0, 1.5, 0));
+        spawnTracer(bHead, playerPos.clone());
+        if (Math.random() < 0.3) {
+          hp = Math.max(0, hp - 20); updateHUD();
+          if (hp === 
