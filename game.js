@@ -28,7 +28,7 @@ function runWheelAnimation(chosenKey) {
   setTimeout(() => {
     overlay.style.display = 'none';
     equipRoundWeapon(chosenKey); resetPositions(); canPlay = true;
-    if (document.body.requestPointerLock) document.body.requestPointerLock();
+    try { document.body.requestPointerLock(); } catch(e) {}
   }, 2900);
 }
 
@@ -64,7 +64,6 @@ function init3D() {
   renderer.setSize(innerWidth, innerHeight);
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.domElement.style.position = 'fixed';
   renderer.domElement.style.inset = '0';
   renderer.domElement.style.zIndex = '1';
@@ -81,7 +80,11 @@ function init3D() {
   scene.add(floor);
   scene.add(new THREE.GridHelper(44, 22, 0x58a6ff, 0x2a313c));
 
-  buildArena();
+  addBox(0, 3, -22, 44, 6, 1, 0x373e47); addBox(0, 3, 22, 44, 6, 1, 0x373e47);
+  addBox(-22, 3, 0, 1, 6, 44, 0x373e47); addBox(22, 3, 0, 1, 6, 44, 0x373e47);
+  addBox(-5, 1.15, 0, 3.2, 2.3, 1.6, 0x9e6b3b); addBox(5, 1.15, 0, 3.2, 2.3, 1.6, 0x9e6b3b);
+  addBox(0, 0.7, -6, 4.0, 1.4, 1.2, 0x636e7b); addBox(0, 0.7, 6, 4.0, 1.4, 1.2, 0x636e7b);
+
   weaponGroup = new THREE.Group();
   camera.add(weaponGroup);
   scene.add(camera);
@@ -95,26 +98,18 @@ function init3D() {
   animate();
 }
 
-function addBox(x, y, z, w, h, d, color = 0x545d68) {
-  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshStandardMaterial({ color, roughness: 0.65, metalness: 0.25 }));
+function addBox(x, y, z, w, h, d, color) {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshStandardMaterial({ color: color || 0x545d68, roughness: 0.65 }));
   m.position.set(x, y, z); m.castShadow = true; m.receiveShadow = true;
   scene.add(m); colliders.push(new THREE.Box3().setFromObject(m));
 }
 
-function buildArena() {
-  addBox(0, 3, -22, 44, 6, 1, 0x373e47); addBox(0, 3, 22, 44, 6, 1, 0x373e47);
-  addBox(-22, 3, 0, 1, 6, 44, 0x373e47); addBox(22, 3, 0, 1, 6, 44, 0x373e47);
-  addBox(-5, 1.15, 0, 3.2, 2.3, 1.6, 0x9e6b3b); addBox(5, 1.15, 0, 3.2, 2.3, 1.6, 0x9e6b3b);
-  addBox(0, 0.7, -6, 4.0, 1.4, 1.2, 0x636e7b); addBox(0, 0.7, 6, 4.0, 1.4, 1.2, 0x636e7b);
-  addBox(-11, 1.5, -8, 2.6, 3.0, 2.6, 0x768390); addBox(11, 1.5, 8, 2.6, 3.0, 2.6, 0x768390);
-}
 const keys = {}; var mouseDownLeft = false;
 function setupControls() {
   window.addEventListener('keydown', e => {
     keys[e.code] = true;
-    if (!canPlay) return;
-    if (e.code === 'Digit1') { activeSlot = 1; isZoomed = false; updateZoomVisual(); if (window.drawFirstPersonWeapon) window.drawFirstPersonWeapon(weaponGroup, activeSlot, currentWeaponKey); updateHUD(); }
-    if (e.code === 'Digit3') { activeSlot = 3; isZoomed = false; updateZoomVisual(); if (window.drawFirstPersonWeapon) window.drawFirstPersonWeapon(weaponGroup, activeSlot, currentWeaponKey); updateHUD(); }
+    if (e.code === 'Digit1') { activeSlot = 1; isZoomed = false; updateZoomVisual(); if (window.drawFirstPersonWeapon) window.drawFirstPersonWeapon(weaponGroup, 1, currentWeaponKey); updateHUD(); }
+    if (e.code === 'Digit3') { activeSlot = 3; isZoomed = false; updateZoomVisual(); if (window.drawFirstPersonWeapon) window.drawFirstPersonWeapon(weaponGroup, 3, currentWeaponKey); updateHUD(); }
     if (e.code === 'KeyF') { isInspecting = true; inspectTimer = 1.6; }
     if (e.code === 'KeyR' && activeSlot === 1 && !isReloading && ammo < WEAPONS[currentWeaponKey].ammo) {
       isReloading = true; updateHUD();
@@ -124,7 +119,6 @@ function setupControls() {
   window.addEventListener('keyup', e => { keys[e.code] = false; });
 
   document.addEventListener('mousemove', e => {
-    if (document.pointerLockElement !== document.body && document.pointerLockElement !== renderer.domElement) return;
     const sens = isZoomed ? 0.0008 : 0.0022;
     yaw -= Math.max(-120, Math.min(120, e.movementX)) * sens;
     pitch -= Math.max(-120, Math.min(120, e.movementY)) * sens;
@@ -133,11 +127,8 @@ function setupControls() {
   });
 
   document.addEventListener('mousedown', e => {
-    if (!canPlay) return;
-    if (!document.pointerLockElement) {
-      document.body.requestPointerLock();
-      return;
-    }
+    if (document.getElementById('ui-overlay').style.display !== 'none') return;
+    if (!document.pointerLockElement) { try { document.body.requestPointerLock(); } catch(err) {} }
     if (e.button === 0) { mouseDownLeft = true; tryShoot(); }
     else if (e.button === 2) {
       if (activeSlot === 1 && currentWeaponKey === 'awp') { isZoomed = !isZoomed; updateZoomVisual(); }
@@ -243,90 +234,88 @@ function animate() {
   requestAnimationFrame(animate);
   const dt = Math.min(clock.getDelta(), 0.05);
 
-  if (canPlay) {
-    if (mouseDownLeft && activeSlot === 1 && WEAPONS[currentWeaponKey].auto) tryShoot();
-    const crouching = keys['ControlLeft'] || keys['KeyC'];
-    const targetEyeY = crouching ? 1.05 : 1.7;
+  if (mouseDownLeft && activeSlot === 1 && WEAPONS[currentWeaponKey].auto) tryShoot();
+  const crouching = keys['ControlLeft'] || keys['KeyC'];
+  const targetEyeY = crouching ? 1.05 : 1.7;
 
-    camera.up.set(0, 1, 0);
-    camera.rotation.order = 'YXZ';
-    camera.rotation.y = yaw;
-    camera.rotation.x = pitch;
-    camera.rotation.z = 0;
+  camera.up.set(0, 1, 0);
+  camera.rotation.order = 'YXZ';
+  camera.rotation.y = yaw;
+  camera.rotation.x = pitch;
+  camera.rotation.z = 0;
 
-    const forward = new THREE.Vector3();
-    camera.getWorldDirection(forward);
-    forward.y = 0;
-    if (forward.lengthSq() > 0.0001) forward.normalize();
-    else forward.set(0, 0, -1);
+  const forward = new THREE.Vector3();
+  camera.getWorldDirection(forward);
+  forward.y = 0;
+  if (forward.lengthSq() > 0.0001) forward.normalize();
+  else forward.set(0, 0, -1);
 
-    const right = new THREE.Vector3().crossVectors(forward, new THREE.Vector3(0, 1, 0)).normalize();
-    const wishDir = new THREE.Vector3();
-    if (keys['KeyW']) wishDir.add(forward);
-    if (keys['KeyS']) wishDir.sub(forward);
-    if (keys['KeyD']) wishDir.add(right);
-    if (keys['KeyA']) wishDir.sub(right);
-    if (wishDir.lengthSq() > 0) wishDir.normalize();
+  const right = new THREE.Vector3().crossVectors(forward, new THREE.Vector3(0, 1, 0)).normalize();
+  const wishDir = new THREE.Vector3();
+  if (keys['KeyW']) wishDir.add(forward);
+  if (keys['KeyS']) wishDir.sub(forward);
+  if (keys['KeyD']) wishDir.add(right);
+  if (keys['KeyA']) wishDir.sub(right);
+  if (wishDir.lengthSq() > 0) wishDir.normalize();
 
-    const baseSpeed = activeSlot === 3 ? 9.5 : (crouching ? 4.0 : 7.5);
-    if (isGrounded) {
-      playerVel.x = wishDir.x * baseSpeed; playerVel.z = wishDir.z * baseSpeed;
-      if (keys['Space']) { playerVel.y = 7.6; isGrounded = false; playerVel.x *= 1.12; playerVel.z *= 1.12; }
-    } else {
-      playerVel.x += wishDir.x * 14 * dt; playerVel.z += wishDir.z * 14 * dt;
-      const hs = Math.hypot(playerVel.x, playerVel.z);
-      if (hs > 15) { playerVel.x = (playerVel.x / hs) * 15; playerVel.z = (playerVel.z / hs) * 15; }
+  const baseSpeed = activeSlot === 3 ? 9.5 : (crouching ? 4.0 : 7.5);
+  if (isGrounded) {
+    playerVel.x = wishDir.x * baseSpeed; playerVel.z = wishDir.z * baseSpeed;
+    if (keys['Space']) { playerVel.y = 7.6; isGrounded = false; playerVel.x *= 1.12; playerVel.z *= 1.12; }
+  } else {
+    playerVel.x += wishDir.x * 14 * dt; playerVel.z += wishDir.z * 14 * dt;
+    const hs = Math.hypot(playerVel.x, playerVel.z);
+    if (hs > 15) { playerVel.x = (playerVel.x / hs) * 15; playerVel.z = (playerVel.z / hs) * 15; }
+  }
+
+  playerVel.y -= 20 * dt;
+  playerPos.addScaledVector(playerVel, dt);
+  if (playerPos.y <= targetEyeY) { playerPos.y = targetEyeY; playerVel.y = 0; isGrounded = true; }
+  playerPos.x = Math.max(-20.8, Math.min(20.8, playerPos.x));
+  playerPos.z = Math.max(-20.8, Math.min(20.8, playerPos.z));
+
+  for (const box of colliders) {
+    const pBox = new THREE.Box3().setFromCenterAndSize(new THREE.Vector3(playerPos.x, playerPos.y - targetEyeY / 2, playerPos.z), new THREE.Vector3(0.7, targetEyeY, 0.7));
+    if (pBox.intersectsBox(box)) {
+      const c = box.getCenter(new THREE.Vector3());
+      const dx = playerPos.x - c.x, dz = playerPos.z - c.z;
+      if (Math.abs(dx) > Math.abs(dz)) playerPos.x += Math.sign(dx) * 0.15;
+      else playerPos.z += Math.sign(dz) * 0.15;
     }
+  }
 
-    playerVel.y -= 20 * dt;
-    playerPos.addScaledVector(playerVel, dt);
-    if (playerPos.y <= targetEyeY) { playerPos.y = targetEyeY; playerVel.y = 0; isGrounded = true; }
-    playerPos.x = Math.max(-20.8, Math.min(20.8, playerPos.x));
-    playerPos.z = Math.max(-20.8, Math.min(20.8, playerPos.z));
+  camera.position.copy(playerPos);
+  document.getElementById('speed-meter').innerText = 'Скорость: ' + Math.round(Math.hypot(playerVel.x, playerVel.z) * 35) + ' u/s';
 
-    for (const box of colliders) {
-      const pBox = new THREE.Box3().setFromCenterAndSize(new THREE.Vector3(playerPos.x, playerPos.y - targetEyeY / 2, playerPos.z), new THREE.Vector3(0.7, targetEyeY, 0.7));
-      if (pBox.intersectsBox(box)) {
-        const c = box.getCenter(new THREE.Vector3());
-        const dx = playerPos.x - c.x, dz = playerPos.z - c.z;
-        if (Math.abs(dx) > Math.abs(dz)) playerPos.x += Math.sign(dx) * 0.15;
-        else playerPos.z += Math.sign(dz) * 0.15;
+  weaponGroup.position.z += (-0.45 - weaponGroup.position.z) * 12 * dt;
+  if (isReloading) {
+    weaponGroup.rotation.x = Math.sin(performance.now() * 0.008) * 0.4 - 0.3;
+  } else if (isInspecting) {
+    inspectTimer -= dt;
+    weaponGroup.rotation.y = Math.sin(inspectTimer * 4) * 0.85;
+    weaponGroup.rotation.z = Math.sin(inspectTimer * 4) * 0.35;
+    if (inspectTimer <= 0) { isInspecting = false; weaponGroup.rotation.set(0, 0, 0); }
+  } else {
+    weaponGroup.rotation.x += (0 - weaponGroup.rotation.x) * 10 * dt;
+  }
+
+  if (vsBot && botHp > 0) {
+    const dx = playerPos.x - enemyTargetPos.x;
+    const dz = playerPos.z - enemyTargetPos.z;
+    enemyTargetYaw = Math.atan2(-dx, -dz);
+    enemyTargetPos.x = Math.sin(performance.now() * 0.0018) * 4.5;
+    botShootTimer -= dt;
+    if (botShootTimer <= 0) {
+      botShootTimer = 1.4;
+      const bHead = enemyTargetPos.clone().add(new THREE.Vector3(0, 1.5, 0));
+      spawnTracer(bHead, playerPos.clone());
+      if (Math.random() < 0.3) {
+        hp = Math.max(0, hp - 20); updateHUD();
+        if (hp === 0) { enemyScore++; updateScoreUI(); startNewRound(); }
       }
     }
-
-    camera.position.copy(playerPos);
-    document.getElementById('speed-meter').innerText = 'Скорость: ' + Math.round(Math.hypot(playerVel.x, playerVel.z) * 35) + ' u/s';
-
-    weaponGroup.position.z += (-0.45 - weaponGroup.position.z) * 12 * dt;
-    if (isReloading) {
-      weaponGroup.rotation.x = Math.sin(performance.now() * 0.008) * 0.4 - 0.3;
-    } else if (isInspecting) {
-      inspectTimer -= dt;
-      weaponGroup.rotation.y = Math.sin(inspectTimer * 4) * 0.85;
-      weaponGroup.rotation.z = Math.sin(inspectTimer * 4) * 0.35;
-      if (inspectTimer <= 0) { isInspecting = false; weaponGroup.rotation.set(0, 0, 0); }
-    } else {
-      weaponGroup.rotation.x += (0 - weaponGroup.rotation.x) * 10 * dt;
-    }
-
-    if (vsBot && botHp > 0) {
-      const dx = playerPos.x - enemyTargetPos.x;
-      const dz = playerPos.z - enemyTargetPos.z;
-      enemyTargetYaw = Math.atan2(-dx, -dz);
-      enemyTargetPos.x = Math.sin(performance.now() * 0.0018) * 4.5;
-      botShootTimer -= dt;
-      if (botShootTimer <= 0) {
-        botShootTimer = 1.4;
-        const bHead = enemyTargetPos.clone().add(new THREE.Vector3(0, 1.5, 0));
-        spawnTracer(bHead, playerPos.clone());
-        if (Math.random() < 0.3) {
-          hp = Math.max(0, hp - 20); updateHUD();
-          if (hp === 0) { enemyScore++; updateScoreUI(); startNewRound(); }
-        }
-      }
-    } else {
-      sendNet({ type: 'state', x: playerPos.x, y: playerPos.y - targetEyeY, z: playerPos.z, yaw: yaw, crouch: crouching });
-    }
+  } else {
+    sendNet({ type: 'state', x: playerPos.x, y: playerPos.y - targetEyeY, z: playerPos.z, yaw: yaw, crouch: crouching });
   }
 
   enemyMesh.position.lerp(enemyTargetPos, 0.25);
