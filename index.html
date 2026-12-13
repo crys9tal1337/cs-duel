@@ -240,3 +240,53 @@ document.getElementById('btn-toggle-manual').onclick = () => {
   const b = document.getElementById('manual-box');
   b.style.display = b.style.display === 'none' ? 'block' : 'none';
 };
+
+document.getElementById('btn-manual-host').onclick = async () => {
+  isHost = true; statusEl.style.color = '#d29922'; statusEl.innerText = 'Генерация ключа...';
+  pc = new RTCPeerConnection(ICE_CFG);
+  pc.onicecandidate = e => {
+    if (!e.candidate) {
+      document.getElementById('manual-out').value = btoa(JSON.stringify(pc.localDescription));
+      statusEl.style.color = '#3fb950'; statusEl.innerText = 'Ключ готов! Скопируйте и отправьте другу.';
+    }
+  };
+  dc = pc.createDataChannel('game', { ordered: false, maxRetransmits: 0 });
+  setupDataChannel();
+  const offer = await pc.createOffer();
+  await pc.setLocalDescription(offer);
+};
+
+document.getElementById('btn-manual-accept').onclick = async () => {
+  const raw = document.getElementById('manual-in').value.trim();
+  if (!raw) return alert('Вставьте ключ от друга!');
+  try {
+    const desc = JSON.parse(atob(raw));
+    if (desc.type === 'offer') {
+      isHost = false; statusEl.innerText = 'Создание ответного ключа...';
+      pc = new RTCPeerConnection(ICE_CFG);
+      pc.ondatachannel = e => { dc = e.channel; setupDataChannel(); };
+      pc.onicecandidate = e => {
+        if (!e.candidate) {
+          document.getElementById('manual-out').value = btoa(JSON.stringify(pc.localDescription));
+          statusEl.style.color = '#3fb950'; statusEl.innerText = 'Скопируйте ответный ключ сверху и отправьте Хосту!';
+        }
+      };
+      await pc.setRemoteDescription(desc);
+      const ans = await pc.createAnswer();
+      await pc.setLocalDescription(ans);
+    } else if (desc.type === 'answer' && pc) {
+      await pc.setRemoteDescription(desc); statusEl.innerText = 'Соединение устанавливается...';
+    }
+  } catch { alert('Неверный ключ.'); }
+};
+
+document.getElementById('btn-bot').onclick = () => {
+  vsBot = true; isHost = true;
+  document.getElementById('ui-overlay').style.display = 'none';
+  document.getElementById('hud').style.display = 'block';
+  init3D();
+  startNewRound();
+};
+</script>
+</body>
+</html>
