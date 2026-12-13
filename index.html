@@ -182,6 +182,14 @@
 </div>
 
 <script>
+window.onerror = function(msg, url, line) {
+  const st = document.getElementById('status-text');
+  if (st) {
+    st.style.color = '#f85149';
+    st.innerText = 'Ошибка скрипта (стр. ' + line + '): ' + msg;
+  }
+};
+
 const statusEl = document.getElementById('status-text');
 const joinInput = document.getElementById('join-input');
 
@@ -933,9 +941,4 @@ function animate() {
 
     const wishDir = new THREE.Vector3();
     if (keys['KeyW']) wishDir.add(forward);
-    if (keys['KeyS']) wishDir.sub(forward);
-    if (keys['KeyD']) wishDir.add(right);
-    if (keys['KeyA']) wishDir.sub(right);
-    if (wishDir.lengthSq() > 0) wishDir.normalize();
-
-    const baseSpeed = activeSlot ===
+    if (keys['Key
