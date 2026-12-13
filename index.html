@@ -113,7 +113,7 @@
     <input type="text" id="join-input" placeholder="ВВЕДИТЕ КОД КОМНАТЫ" maxlength="10" />
     <button class="btn-secondary" id="btn-join">Подключиться к другу</button>
 
-    <div id="status-text">Загрузка модулей...</div>
+    <div id="status-text">Загрузка движков...</div>
 
     <button class="btn-gray" id="btn-bot" style="margin-top:10px;">Тренировка 1 на 1 против Бота</button>
 
@@ -149,21 +149,37 @@
 const statusEl = document.getElementById('status-text');
 const joinInput = document.getElementById('join-input');
 
-function loadScript(src) {
+const URLS = {
+  threePrimary: atob('aHR0cHM6Ly9jZG4uanNkZWxpdnIubmV0L25wbS90aHJlZUAwLjEyOC4wL2J1aWxkL3RocmVlLm1pbi5qcw=='),
+  threeBackup:  atob('aHR0cHM6Ly91bnBrZy5jb20vdGhyZWVAMC4xMjguMC9idWlsZC90aHJlZS5taW4uanM='),
+  mqttPrimary:  atob('aHR0cHM6Ly9jZG4uanNkZWxpdnIubmV0L25wbS9tcXR0QDUuMy41L2Rpc3QvbXF0dC5taW4uanM='),
+  mqttBackup:   atob('aHR0cHM6Ly91bnBrZy5jb20vbXF0dEA1LjMuNS9kaXN0L21xdHQubWluLmpz'),
+  broker1:      atob('d3NzOi8vYnJva2VyLmVtcXguaW86ODA4NC9tcXR0'),
+  broker2:      atob('d3NzOi8vYnJva2VyLmhpdmVtcS5jb206ODg4NC9tcXR0'),
+  stun1:        atob('c3R1bjpzdHVuLmwuZ29vZ2xlLmNvbToxOTMwMg=='),
+  stun2:        atob('c3R1bjpzdHVuLmNsb3VkZmxhcmUuY29tOjM0Nzg=')
+};
+
+function loadScriptWithFallback(primary, backup) {
   return new Promise((resolve, reject) => {
-    const s = document.createElement('script');
-    s.src = src;
-    s.onload = resolve;
-    s.onerror = reject;
-    document.head.appendChild(s);
+    const s1 = document.createElement('script');
+    s1.src = primary;
+    s1.onload = resolve;
+    s1.onerror = () => {
+      const s2 = document.createElement('script');
+      s2.src = backup;
+      s2.onload = resolve;
+      s2.onerror = reject;
+      document.head.appendChild(s2);
+    };
+    document.head.appendChild(s1);
   });
 }
 
 (async function boot() {
-  const cdnBase = ['https://', 'cdn.jsdelivr.', 'net/npm/'].join('');
   try {
-    await loadScript(cdnBase + 'three@0.128.0/build/three.min.js');
-    await loadScript(cdnBase + 'mqtt@5.3.5/dist/mqtt.min.js');
+    await loadScriptWithFallback(URLS.threePrimary, URLS.threeBackup);
+    await loadScriptWithFallback(URLS.mqttPrimary, URLS.mqttBackup);
     statusEl.innerText = 'Готово! Нажмите «Создать комнату» или введите код.';
   } catch (e) {
     statusEl.innerText = 'Ошибка загрузки скриптов. Проверьте интернет-соединение.';
@@ -180,10 +196,7 @@ let isHost = false, vsBot = false, myScore = 0, enemyScore = 0;
 let roomTopic = '';
 
 const ICE_CFG = {
-  iceServers: [
-    { urls: ['stun:', 'stun.l.google.', 'com:19302'].join('') },
-    { urls: ['stun:', 'stun.cloudflare.', 'com:3478'].join('') }
-  ]
+  iceServers: [{ urls: URLS.stun1 }, { urls: URLS.stun2 }]
 };
 
 function genRoomCode() {
@@ -196,11 +209,24 @@ function genRoomCode() {
 function connectBroker(onReady) {
   if (typeof mqtt === 'undefined') return alert('Модуль сети ещё не загрузился.');
   if (mqttClient) mqttClient.end(true);
-  const brokerUrl = ['wss://', 'broker.emqx.', 'io:8084/mqtt'].join('');
-  mqttClient = mqtt.connect(brokerUrl, { connectTimeout: 8000 });
-  mqttClient.on('connect', onReady);
+  mqttClient = mqtt.connect(URLS.broker1, { connectTimeout: 6000 });
+  let connected = false;
+
+  mqttClient.on('connect', () => {
+    connected = true;
+    onReady();
+  });
+
   mqttClient.on('error', () => {
-    statusEl.innerText = 'Ошибка подключения к брокеру. Попробуйте ещё раз.';
+    if (!connected) {
+      mqttClient.end(true);
+      statusEl.innerText = 'Переключение на резервный сервер...';
+      mqttClient = mqtt.connect(URLS.broker2, { connectTimeout: 7000 });
+      mqttClient.on('connect', onReady);
+      mqttClient.on('error', () => {
+        statusEl.innerText = 'Не удалось подключиться к серверу. Проверьте сеть.';
+      });
+    }
   });
 }
 
@@ -233,17 +259,16 @@ function setupDataChannel() {
   dc.onclose = () => alert('Соперник отключился от матча.');
 }
 
-// --- СОЗДАТЬ КОМНАТУ (АВТО-ID) ---
 document.getElementById('btn-create').onclick = () => {
   isHost = true;
   const code = genRoomCode();
   roomTopic = 'cs1v1duel_room_' + code;
-  statusEl.innerText = 'Регистрация комнаты...';
+  statusEl.innerText = 'Создание комнаты...';
 
   connectBroker(() => {
     document.getElementById('room-box').style.display = 'block';
     document.getElementById('room-id-text').innerText = code;
-    statusEl.innerText = 'Комната активна! Ждём подключения друга...';
+    statusEl.innerText = 'Комната создана! Ждём подключения друга...';
 
     document.getElementById('btn-copy-link').onclick = () => {
       const link = `${window.location.origin}${window.location.pathname}?room=${code}`;
@@ -257,7 +282,7 @@ document.getElementById('btn-create').onclick = () => {
       if (msg.sender === 'host') return;
 
       if (msg.type === 'hello') {
-        statusEl.innerText = 'Друг найден! Устанавливаем прямое соединение...';
+        statusEl.innerText = 'Друг найден! Устанавливаем соединение...';
         createPeerConnection();
         dc = pc.createDataChannel('game', { ordered: false, maxRetransmits: 0 });
         setupDataChannel();
@@ -273,7 +298,6 @@ document.getElementById('btn-create').onclick = () => {
   });
 };
 
-// --- ПОДКЛЮЧИТЬСЯ К ДРУГУ ---
 document.getElementById('btn-join').onclick = () => {
   const code = joinInput.value.trim().toUpperCase();
   if (!code) return alert('Введите 6-значный код комнаты друга!');
@@ -283,7 +307,7 @@ document.getElementById('btn-join').onclick = () => {
 
   connectBroker(() => {
     mqttClient.subscribe(roomTopic, () => {
-      statusEl.innerText = 'Запрос на вход отправлен...';
+      statusEl.innerText = 'Подключение к хосту...';
       mqttClient.publish(roomTopic, JSON.stringify({ sender: 'guest', type: 'hello' }));
     });
 
@@ -292,7 +316,7 @@ document.getElementById('btn-join').onclick = () => {
       if (msg.sender === 'guest') return;
 
       if (msg.type === 'offer') {
-        statusEl.innerText = 'Обмен ключами соединения...';
+        statusEl.innerText = 'Обмен данными соединения...';
         createPeerConnection();
         await pc.setRemoteDescription(new RTCSessionDescription(msg.sdp));
         const answer = await pc.createAnswer();
@@ -317,7 +341,6 @@ function sendNet(data) {
   if (dc && dc.readyState === 'open') dc.send(JSON.stringify(data));
 }
 
-// ==================== ОРУЖИЕ И РУЛЕТКА ====================
 const WEAPONS = {
   deagle: { name: 'Desert Eagle', dmg: 45, rate: 0.35, ammo: 7, reload: 1.5, auto: false, zoom: false },
   ak47:   { name: 'АК-47', dmg: 27, rate: 0.11, ammo: 30, reload: 2.0, auto: true, zoom: false },
@@ -360,7 +383,6 @@ function equipRoundWeapon(key) {
   updateWeaponMesh(); updateHUD();
 }
 
-// ==================== 3D СЦЕНА ====================
 let scene, camera, renderer, weaponGroup, enemyMesh;
 let playerPos = new THREE.Vector3(0, 1.7, 14), playerVel = new THREE.Vector3();
 let yaw = 0, pitch = 0, hp = 100, botHp = 100, botShootTimer = 0, isGrounded = false;
