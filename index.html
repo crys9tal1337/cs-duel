@@ -12,7 +12,7 @@
       z-index: 20; backdrop-filter: blur(10px); padding: 16px; overflow-y: auto;
     }
     .panel {
-      background: linear-gradient(145deg, #161b22, #0f141c); border: 1px solid #30363d; border-radius: 16px;
+      background: #161b22; border: 1px solid #30363d; border-radius: 16px;
       padding: 24px; width: 440px; max-width: 100%; text-align: center; box-shadow: 0 20px 60px rgba(0,0,0,0.8);
     }
     h1 { font-size: 24px; margin-bottom: 4px; color: #f0f6fc; letter-spacing: 1.5px; text-shadow: 0 2px 10px rgba(88,166,255,0.3); }
@@ -196,7 +196,6 @@ if (typeof THREE === 'undefined' || !THREE.WebGLRenderer) {
 const urlParams = new URLSearchParams(window.location.search);
 if (urlParams.get('room')) joinInput.value = urlParams.get('room').toUpperCase();
 
-// ==================== СЕТЬ ====================
 let sse = null, pc = null, dc = null;
 let isHost = false, vsBot = false, myScore = 0, enemyScore = 0, roomCode = '';
 
@@ -385,7 +384,6 @@ document.getElementById('btn-bot').onclick = () => {
 
 function sendNet(data) { if (dc && dc.readyState === 'open') dc.send(JSON.stringify(data)); }
 
-// ==================== ОРУЖИЕ И РУЛЕТКА ====================
 const WEAPONS = {
   deagle: { name: 'Desert Eagle', dmg: 45, rate: 0.35, ammo: 7, reload: 1.5, auto: false },
   ak47:   { name: 'АК-47', dmg: 27, rate: 0.11, ammo: 30, reload: 2.0, auto: true },
@@ -427,7 +425,6 @@ function equipRoundWeapon(key) {
   updateWeaponMesh(); updateHUD();
 }
 
-// ==================== ПРОЦЕДУРНЫЕ PBR-ТЕКСТУРЫ ====================
 function makeTexture(type) {
   const c = document.createElement('canvas');
   c.width = 512; c.height = 512;
@@ -481,7 +478,6 @@ function makeTexture(type) {
   return tex;
 }
 
-// ==================== 3D-МИР И ДЕТАЛИЗИРОВАННЫЕ МОДЕЛИ ====================
 let scene, camera, renderer, weaponGroup, enemyMesh, muzzleLight, muzzleMesh;
 let animParts = { bolt: null, mag: null, blade: null, legL: null, legR: null, armR: null };
 let playerPos, playerVel, enemyTargetPos;
@@ -523,7 +519,6 @@ function init3D() {
   renderer.domElement.style.zIndex = '1';
   document.body.appendChild(renderer.domElement);
 
-  // Атмосферное освещение (небо + земля + солнце + контровой свет)
   const hemiLight = new THREE.HemisphereLight(0x9ec5fe, 0x2b303a, 0.75);
   scene.add(hemiLight);
 
@@ -540,12 +535,10 @@ function init3D() {
   sun.shadow.bias = -0.0005;
   scene.add(sun);
 
-  // Небесный купол с солнцем
   const skyGeo = new THREE.SphereGeometry(90, 24, 16);
   const skyMat = new THREE.MeshBasicMaterial({ color: 0x1e2c42, side: THREE.BackSide });
   scene.add(new THREE.Mesh(skyGeo, skyMat));
 
-  // Пол арены с PBR рельефом
   const floor = new THREE.Mesh(
     new THREE.PlaneGeometry(44, 44),
     new THREE.MeshStandardMaterial({ map: texConcrete, bumpMap: texConcrete, bumpScale: 0.04, roughness: 0.75, metalness: 0.1 })
@@ -559,7 +552,6 @@ function init3D() {
   weaponGroup = new THREE.Group();
   camera.add(weaponGroup);
 
-  // Вспышка выстрела и динамический свет от ствола
   muzzleLight = new THREE.PointLight(0xffaa33, 0, 8);
   muzzleLight.position.set(0.25, -0.15, -0.9);
   camera.add(muzzleLight);
@@ -592,13 +584,11 @@ function buildArena() {
   const crateMat = { map: texCrate, bumpMap: texCrate, bumpScale: 0.06, roughness: 0.65, metalness: 0.1 };
   const metalMat = { color: 0x4b5563, roughness: 0.4, metalness: 0.75 };
 
-  // Стены арены
   addBox(0, 3.2, -22, 44, 6.4, 1, wallMat);
   addBox(0, 3.2, 22, 44, 6.4, 1, wallMat);
   addBox(-22, 3.2, 0, 1, 6.4, 44, wallMat);
   addBox(22, 3.2, 0, 1, 6.4, 44, wallMat);
 
-  // Тактические укрытия (ящики, бетонные блоки, колонны)
   addBox(-5, 1.15, 0, 3.2, 2.3, 1.6, crateMat);
   addBox(5, 1.15, 0, 3.2, 2.3, 1.6, crateMat);
   addBox(-5, 2.75, 0.2, 1.1, 0.9, 1.1, crateMat);
@@ -617,14 +607,12 @@ function createHumanModel(shirtColor) {
   const matHelmet = new THREE.MeshStandardMaterial({ color: 0x1c2128, metalness: 0.5, roughness: 0.35 });
   const matVisor = new THREE.MeshStandardMaterial({ color: 0x388bfd, metalness: 0.9, roughness: 0.1 });
 
-  // Торс и бронежилет
   const torso = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.74, 0.3), matVest);
   torso.position.y = 1.15; torso.castShadow = true; torso.name = 'body';
   const plate = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.52, 0.34), matArmor);
   plate.position.y = 1.18; plate.name = 'body';
   group.add(torso, plate);
 
-  // Голова, шлем и тактический визор
   const head = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.3, 0.3), matSkin);
   head.position.y = 1.7; head.castShadow = true; head.name = 'head';
   const helmet = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.16, 0.34), matHelmet);
@@ -633,14 +621,12 @@ function createHumanModel(shirtColor) {
   visor.position.set(0, 1.72, 0.15); visor.name = 'head';
   group.add(head, helmet, visor);
 
-  // Подвижные ноги
   const legL = new THREE.Mesh(new THREE.BoxGeometry(0.19, 0.75, 0.22), matPants);
   legL.position.set(-0.15, 0.38, 0); legL.castShadow = true;
   const legR = legL.clone(); legR.position.x = 0.15;
   animParts.legL = legL; animParts.legR = legR;
   group.add(legL, legR);
 
-  // Руки бойца
   const armL = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.62, 0.16), matVest);
   armL.position.set(-0.36, 1.18, 0.12); armL.rotation.x = -0.5;
   const armR = armL.clone();
@@ -662,7 +648,6 @@ function updateWeaponMesh() {
   const awpGreen = new THREE.MeshStandardMaterial({ color: 0x2b4620, roughness: 0.55, metalness: 0.15 });
 
   if (activeSlot === 3) {
-    // Детализированный M9 Bayonet
     const knifePivot = new THREE.Group();
     const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.021, 0.024, 0.16, 16), rubber);
     handle.rotation.x = Math.PI / 2;
@@ -748,7 +733,6 @@ function updateWeaponMesh() {
   weaponGroup.position.set(0.25, -0.22, -0.45);
 }
 
-// ==================== ЧАСТИЦЫ: ГИЛЬЗЫ И ИСКРЫ ====================
 function spawnShellCasing() {
   const geo = new THREE.CylinderGeometry(0.008, 0.008, 0.032, 8);
   const mat = new THREE.MeshStandardMaterial({ color: 0xfbbf24, metalness: 0.9, roughness: 0.2 });
@@ -770,7 +754,6 @@ function spawnImpactSparks(point) {
   }
 }
 
-// ==================== УПРАВЛЕНИЕ ====================
 const keys = {}; let mouseDownLeft = false;
 function setupControls() {
   window.addEventListener('keydown', e => {
@@ -840,7 +823,6 @@ function tryShoot() {
   let endPoint = ray.ray.origin.clone().add(ray.ray.direction.clone().multiplyScalar(55));
   const hits = ray.intersectObjects(enemyMesh.children, true);
 
-  // Проверка попадания по укрытиям для искр
   let nearestWallDist = 55;
   for (const box of colliders) {
     const pt = new THREE.Vector3();
@@ -916,4 +898,29 @@ function resetPositions() {
 
 function updateHUD() {
   document.getElementById('hp-val').innerText = hp;
-  document.get
+  document.getElementById('weapon-name').innerText = activeSlot === 3 ? 'M9 Bayonet' : WEAPONS[currentWeaponKey].name;
+  document.getElementById('ammo-val').innerText = activeSlot === 3 ? '∞' : (isReloading ? 'Перезарядка...' : `${ammo}/${WEAPONS[currentWeaponKey].ammo}`);
+}
+function updateScoreUI() { document.getElementById('score-me').innerText = myScore; document.getElementById('score-enemy').innerText = enemyScore; }
+
+function animate() {
+  requestAnimationFrame(animate);
+  const dt = Math.min(clock.getDelta(), 0.05);
+
+  if (canPlay) {
+    if (mouseDownLeft && activeSlot === 1 && WEAPONS[currentWeaponKey].auto) tryShoot();
+    const crouching = keys['ControlLeft'] || keys['KeyC'];
+    const targetEyeY = crouching ? 1.05 : 1.7;
+
+    let targetRoll = 0;
+    if (keys['KeyA']) targetRoll = 0.022;
+    if (keys['KeyD']) targetRoll = -0.022;
+    camRoll += (targetRoll - camRoll) * 10 * dt;
+
+    camera.up.set(0, 1, 0);
+    camera.rotation.order = 'YXZ';
+    camera.rotation.y = yaw;
+    camera.rotation.x = pitch;
+    camera.rotation.z = camRoll;
+
+    const forward = new THREE.Vector3();
