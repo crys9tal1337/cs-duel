@@ -26,22 +26,17 @@
     .btn-secondary { background: #1f6feb; color: #fff; }
     .btn-secondary:hover { background: #388bfd; }
     .btn-gray { background: #30363d; color: #c9d1d9; font-size: 12px; padding: 8px; }
-    input, textarea {
+    input {
       width: 100%; padding: 10px; margin: 6px 0; border-radius: 8px;
       border: 1px solid #30363d; background: #0d1117; color: #fff;
-      font-size: 14px; text-align: center;
+      font-size: 16px; text-align: center; letter-spacing: 1px; font-weight: bold;
     }
-    textarea { height: 60px; font-size: 11px; text-align: left; resize: none; user-select: text; }
     #room-box {
       margin-top: 10px; padding: 12px; background: #0d1117;
       border: 1px dashed #58a6ff; border-radius: 8px; display: none;
     }
-    #room-id-text { font-size: 17px; font-weight: bold; color: #58a6ff; user-select: text; word-break: break-all; }
+    #room-id-text { font-size: 22px; font-weight: bold; color: #58a6ff; user-select: text; letter-spacing: 2px; }
     #status-text { margin-top: 10px; font-size: 13px; color: #d29922; min-height: 18px; }
-    #manual-box {
-      display: none; margin-top: 10px; padding: 12px; background: #0d1117;
-      border: 1px solid #30363d; border-radius: 8px; text-align: left; font-size: 12px;
-    }
     .controls-hint {
       margin-top: 12px; font-size: 12px; color: #8b949e; text-align: left;
       background: #0d1117; padding: 10px; border-radius: 8px; line-height: 1.5;
@@ -105,33 +100,22 @@
 <div id="ui-overlay">
   <div class="panel">
     <h1>CS 1v1 ONLINE DUEL</h1>
-    <p class="sub">Дуэль 1 на 1 с другом по сети</p>
+    <p class="sub">Дуэль 1 на 1 с другом по сети (Авто-ID)</p>
 
     <button class="btn-primary" id="btn-create">Создать комнату (Авто-ID)</button>
     <div id="room-box">
-      <div style="font-size:12px;color:#8b949e;">Ваш ID комнаты:</div>
-      <div id="room-id-text">Генерация...</div>
+      <div style="font-size:12px;color:#8b949e;">Код вашей комнаты:</div>
+      <div id="room-id-text">------</div>
       <button class="btn-secondary" id="btn-copy-link" style="margin-top:8px;padding:7px;font-size:13px;">Скопировать ссылку-приглашение</button>
     </div>
 
-    <hr style="border-color:#30363d;margin:12px 0;">
-    <input type="text" id="join-input" placeholder="Вставьте ID комнаты друга..." />
+    <hr style="border-color:#30363d;margin:14px 0;">
+    <input type="text" id="join-input" placeholder="ВВЕДИТЕ КОД КОМНАТЫ" maxlength="10" />
     <button class="btn-secondary" id="btn-join">Подключиться к другу</button>
 
-    <div id="status-text">Загрузка движков...</div>
+    <div id="status-text">Загрузка модулей...</div>
 
-    <button class="btn-gray" id="btn-toggle-manual" style="margin-top:8px;">Прямое подключение (если не выдаёт ID)</button>
-    <div id="manual-box">
-      <div style="color:#58a6ff;font-weight:bold;margin-bottom:4px;">Прямое соединение без серверов:</div>
-      <div>1. <b>Хост</b> нажимает «Создать код» и кидает его другу:</div>
-      <button class="btn-primary" id="btn-manual-host" style="padding:7px;font-size:12px;">Создать код приглашения</button>
-      <textarea id="manual-out" readonly placeholder="Ваш код появится здесь..."></textarea>
-      <div style="margin-top:4px;">2. Вставьте код от друга и нажмите «Принять код»:</div>
-      <textarea id="manual-in" placeholder="Вставьте код от друга сюда..."></textarea>
-      <button class="btn-secondary" id="btn-manual-accept" style="padding:7px;font-size:12px;">Принять код</button>
-    </div>
-
-    <button class="btn-gray" id="btn-bot" style="margin-top:6px;">Тренировка 1 на 1 против Бота</button>
+    <button class="btn-gray" id="btn-bot" style="margin-top:10px;">Тренировка 1 на 1 против Бота</button>
 
     <div class="controls-hint">
       <b>Управление (CS2):</b><br>
@@ -163,6 +147,7 @@
 
 <script>
 const statusEl = document.getElementById('status-text');
+const joinInput = document.getElementById('join-input');
 
 function loadScript(src) {
   return new Promise((resolve, reject) => {
@@ -175,35 +160,150 @@ function loadScript(src) {
 }
 
 (async function boot() {
+  const cdnBase = ['https://', 'cdn.jsdelivr.', 'net/npm/'].join('');
   try {
-    await loadScript('https://jsdelivr.net' + 'three@0.128.0/build/three.min.js');
-    statusEl.innerText = '3D-движок загружен. Загрузка сети...';
+    await loadScript(cdnBase + 'three@0.128.0/build/three.min.js');
+    await loadScript(cdnBase + 'mqtt@5.3.5/dist/mqtt.min.js');
+    statusEl.innerText = 'Готово! Нажмите «Создать комнату» или введите код.';
   } catch (e) {
-    statusEl.innerText = 'Ошибка загрузки Three.js. Проверьте доступ к cdn.jsdelivr.net.';
-    return;
-  }
-  try {
-    await loadScript('https://jsdelivr.net' + 'peerjs@1.5.4/dist/peerjs.min.js');
-    statusEl.innerText = 'Готово! Можно создавать комнату.';
-  } catch (e) {
-    statusEl.innerText = 'PeerJS недоступен — используйте «Прямое подключение» или игру с ботом.';
+    statusEl.innerText = 'Ошибка загрузки скриптов. Проверьте интернет-соединение.';
   }
 })();
 
-let peer = null, conn = null, rawPc = null, rawDc = null;
+const urlParams = new URLSearchParams(window.location.search);
+if (urlParams.get('room')) {
+  joinInput.value = urlParams.get('room').toUpperCase();
+}
+
+let mqttClient = null, pc = null, dc = null;
 let isHost = false, vsBot = false, myScore = 0, enemyScore = 0;
+let roomTopic = '';
 
 const ICE_CFG = {
   iceServers: [
-    { urls: 'stun:' + 'google.com' },
-    { urls: 'stun:' + 'google.com' },
-    { urls: 'stun:' + 'cloudflare.com' }
+    { urls: ['stun:', 'stun.l.google.', 'com:19302'].join('') },
+    { urls: ['stun:', 'stun.cloudflare.', 'com:3478'].join('') }
   ]
 };
 
-const joinInput = document.getElementById('join-input');
-const urlParams = new URLSearchParams(window.location.search);
-if (urlParams.get('room')) joinInput.value = urlParams.get('room');
+function genRoomCode() {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let res = '';
+  for (let i = 0; i < 6; i++) res += chars[Math.floor(Math.random() * chars.length)];
+  return res;
+}
+
+function connectBroker(onReady) {
+  if (typeof mqtt === 'undefined') return alert('Модуль сети ещё не загрузился.');
+  if (mqttClient) mqttClient.end(true);
+  const brokerUrl = ['wss://', 'broker.emqx.', 'io:8084/mqtt'].join('');
+  mqttClient = mqtt.connect(brokerUrl, { connectTimeout: 8000 });
+  mqttClient.on('connect', onReady);
+  mqttClient.on('error', () => {
+    statusEl.innerText = 'Ошибка подключения к брокеру. Попробуйте ещё раз.';
+  });
+}
+
+function createPeerConnection() {
+  pc = new RTCPeerConnection(ICE_CFG);
+  pc.onicecandidate = e => {
+    if (e.candidate && mqttClient && mqttClient.connected) {
+      mqttClient.publish(roomTopic, JSON.stringify({
+        sender: isHost ? 'host' : 'guest',
+        type: 'ice',
+        candidate: e.candidate
+      }));
+    }
+  };
+  pc.ondatachannel = e => {
+    dc = e.channel;
+    setupDataChannel();
+  };
+}
+
+function setupDataChannel() {
+  dc.onopen = () => {
+    if (mqttClient) mqttClient.end();
+    document.getElementById('ui-overlay').style.display = 'none';
+    document.getElementById('hud').style.display = 'block';
+    init3D();
+    if (isHost) startNewRound();
+  };
+  dc.onmessage = e => handleNetworkData(JSON.parse(e.data));
+  dc.onclose = () => alert('Соперник отключился от матча.');
+}
+
+// --- СОЗДАТЬ КОМНАТУ (АВТО-ID) ---
+document.getElementById('btn-create').onclick = () => {
+  isHost = true;
+  const code = genRoomCode();
+  roomTopic = 'cs1v1duel_room_' + code;
+  statusEl.innerText = 'Регистрация комнаты...';
+
+  connectBroker(() => {
+    document.getElementById('room-box').style.display = 'block';
+    document.getElementById('room-id-text').innerText = code;
+    statusEl.innerText = 'Комната активна! Ждём подключения друга...';
+
+    document.getElementById('btn-copy-link').onclick = () => {
+      const link = `${window.location.origin}${window.location.pathname}?room=${code}`;
+      navigator.clipboard.writeText(link);
+      statusEl.innerText = 'Ссылка скопирована! Отправьте её другу.';
+    };
+
+    mqttClient.subscribe(roomTopic);
+    mqttClient.on('message', async (topic, message) => {
+      const msg = JSON.parse(message.toString());
+      if (msg.sender === 'host') return;
+
+      if (msg.type === 'hello') {
+        statusEl.innerText = 'Друг найден! Устанавливаем прямое соединение...';
+        createPeerConnection();
+        dc = pc.createDataChannel('game', { ordered: false, maxRetransmits: 0 });
+        setupDataChannel();
+        const offer = await pc.createOffer();
+        await pc.setLocalDescription(offer);
+        mqttClient.publish(roomTopic, JSON.stringify({ sender: 'host', type: 'offer', sdp: offer }));
+      } else if (msg.type === 'answer' && pc) {
+        await pc.setRemoteDescription(new RTCSessionDescription(msg.sdp));
+      } else if (msg.type === 'ice' && pc) {
+        await pc.addIceCandidate(new RTCIceCandidate(msg.candidate)).catch(() => {});
+      }
+    });
+  });
+};
+
+// --- ПОДКЛЮЧИТЬСЯ К ДРУГУ ---
+document.getElementById('btn-join').onclick = () => {
+  const code = joinInput.value.trim().toUpperCase();
+  if (!code) return alert('Введите 6-значный код комнаты друга!');
+  isHost = false;
+  roomTopic = 'cs1v1duel_room_' + code;
+  statusEl.innerText = 'Поиск комнаты ' + code + '...';
+
+  connectBroker(() => {
+    mqttClient.subscribe(roomTopic, () => {
+      statusEl.innerText = 'Запрос на вход отправлен...';
+      mqttClient.publish(roomTopic, JSON.stringify({ sender: 'guest', type: 'hello' }));
+    });
+
+    mqttClient.on('message', async (topic, message) => {
+      const msg = JSON.parse(message.toString());
+      if (msg.sender === 'guest') return;
+
+      if (msg.type === 'offer') {
+        statusEl.innerText = 'Обмен ключами соединения...';
+        createPeerConnection();
+        await pc.setRemoteDescription(new RTCSessionDescription(msg.sdp));
+        const answer = await pc.createAnswer();
+        await pc.setLocalDescription(answer);
+        mqttClient.publish(roomTopic, JSON.stringify({ sender: 'guest', type: 'answer', sdp: answer }));
+      } else if (msg.type === 'ice' && pc) {
+        await pc.addIceCandidate(new RTCIceCandidate(msg.candidate)).catch(() => {});
+      }
+    });
+  });
+};
 
 document.getElementById('btn-bot').onclick = () => {
   vsBot = true; isHost = true;
@@ -213,133 +313,8 @@ document.getElementById('btn-bot').onclick = () => {
   startNewRound();
 };
 
-document.getElementById('btn-create').onclick = () => {
-  if (typeof Peer === 'undefined') {
-    document.getElementById('manual-box').style.display = 'block';
-    return statusEl.innerText = 'Модуль PeerJS не загружен. Используйте прямое подключение ниже.';
-  }
-  isHost = true;
-  statusEl.innerText = 'Подключение к сигнальному серверу...';
-  if (peer) peer.destroy();
-
-  peer = new Peer({ config: ICE_CFG });
-
-  const timeout = setTimeout(() => {
-    if (document.getElementById('room-box').style.display !== 'block') {
-      statusEl.innerText = 'Облачный сервер не отвечает. Используйте «Прямое подключение» ниже!';
-      document.getElementById('manual-box').style.display = 'block';
-    }
-  }, 6000);
-
-  peer.on('open', id => {
-    clearTimeout(timeout);
-    document.getElementById('room-box').style.display = 'block';
-    document.getElementById('room-id-text').innerText = id;
-    statusEl.innerText = 'Комната создана! Ждём подключения друга...';
-    document.getElementById('btn-copy-link').onclick = () => {
-      const link = `${window.location.origin}${window.location.pathname}?room=${id}`;
-      navigator.clipboard.writeText(link);
-      statusEl.innerText = 'Ссылка скопирована! Отправьте её другу.';
-    };
-  });
-
-  peer.on('error', err => {
-    clearTimeout(timeout);
-    statusEl.innerText = 'Ошибка сети (' + err.type + '). Откройте «Прямое подключение» ниже.';
-    document.getElementById('manual-box').style.display = 'block';
-  });
-
-  peer.on('connection', c => { conn = c; setupPeerConnection(); });
-};
-
-document.getElementById('btn-join').onclick = () => {
-  const targetId = joinInput.value.trim();
-  if (!targetId) return alert('Введите ID комнаты друга!');
-  if (typeof Peer === 'undefined') return alert('Используйте «Прямое подключение» ниже.');
-  isHost = false;
-  statusEl.innerText = 'Подключение к другу...';
-  if (peer) peer.destroy();
-  peer = new Peer({ config: ICE_CFG });
-  peer.on('open', () => {
-    conn = peer.connect(targetId, { reliable: false });
-    setupPeerConnection();
-  });
-  peer.on('error', err => {
-    statusEl.innerText = 'Ошибка подключения (' + err.type + '). Проверьте ID или используйте прямое подключение.';
-  });
-};
-
-function setupPeerConnection() {
-  conn.on('open', onConnected);
-  conn.on('data', handleNetworkData);
-  conn.on('close', () => alert('Друг отключился от матча.'));
-}
-
-// --- РЕЗЕРВНОЕ ПРЯМОЕ ПОДКЛЮЧЕНИЕ БЕЗ СЕРВЕРОВ ---
-document.getElementById('btn-toggle-manual').onclick = () => {
-  const box = document.getElementById('manual-box');
-  box.style.display = box.style.display === 'none' ? 'block' : 'none';
-};
-
-function createRawPC() {
-  rawPc = new RTCPeerConnection(ICE_CFG);
-  rawPc.onicecandidate = e => {
-    if (!e.candidate) {
-      document.getElementById('manual-out').value = btoa(JSON.stringify(rawPc.localDescription));
-      statusEl.innerText = 'Код готов! Скопируйте его из верхнего поля и отправьте другу.';
-    }
-  };
-  rawPc.ondatachannel = e => { rawDc = e.channel; setupRawDC(); };
-}
-
-function setupRawDC() {
-  rawDc.onopen = onConnected;
-  rawDc.onmessage = e => handleNetworkData(JSON.parse(e.data));
-  rawDc.onclose = () => alert('Соединение разорвано.');
-}
-
-document.getElementById('btn-manual-host').onclick = async () => {
-  isHost = true;
-  statusEl.innerText = 'Сбор сетевых адресов (1-2 сек)...';
-  createRawPC();
-  rawDc = rawPc.createDataChannel('game', { ordered: false, maxRetransmits: 0 });
-  setupRawDC();
-  const offer = await rawPc.createOffer();
-  await rawPc.setLocalDescription(offer);
-};
-
-document.getElementById('btn-manual-accept').onclick = async () => {
-  const rawText = document.getElementById('manual-in').value.trim();
-  if (!rawText) return alert('Вставьте код от друга!');
-  try {
-    const desc = JSON.parse(atob(rawText));
-    if (desc.type === 'offer') {
-      isHost = false;
-      statusEl.innerText = 'Создание ответного кода...';
-      createRawPC();
-      await rawPc.setRemoteDescription(desc);
-      const answer = await rawPc.createAnswer();
-      await rawPc.setLocalDescription(answer);
-      statusEl.innerText = 'Скопируйте ваш ответный код сверху и отправьте Хосту!';
-    } else if (desc.type === 'answer' && rawPc) {
-      await rawPc.setRemoteDescription(desc);
-      statusEl.innerText = 'Соединение устанавливается...';
-    }
-  } catch (e) {
-    alert('Неверный код. Скопируйте строку целиком без пробелов.');
-  }
-};
-
-function onConnected() {
-  document.getElementById('ui-overlay').style.display = 'none';
-  document.getElementById('hud').style.display = 'block';
-  init3D();
-  if (isHost) startNewRound();
-}
-
 function sendNet(data) {
-  if (conn && conn.open) conn.send(data);
-  if (rawDc && rawDc.readyState === 'open') rawDc.send(JSON.stringify(data));
+  if (dc && dc.readyState === 'open') dc.send(JSON.stringify(data));
 }
 
 // ==================== ОРУЖИЕ И РУЛЕТКА ====================
