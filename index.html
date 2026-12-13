@@ -193,7 +193,6 @@ if (typeof THREE === 'undefined' || !THREE.WebGLRenderer) {
   statusEl.innerText = 'Ultra 3D-движок готов! Создайте комнату или запустите тренировку.';
 }
 
-// ==================== СИНТЕЗАТОР ЗВУКОВ CS2 (Web Audio API) ====================
 let audioCtx = null;
 function playSfx(type) {
   try {
@@ -276,7 +275,6 @@ function playSfx(type) {
   } catch (err) {}
 }
 
-// ==================== СЕТЬ ====================
 const urlParams = new URLSearchParams(window.location.search);
 if (urlParams.get('room')) joinInput.value = urlParams.get('room').toUpperCase();
 
@@ -468,7 +466,6 @@ document.getElementById('btn-bot').onclick = () => {
 
 function sendNet(data) { if (dc && dc.readyState === 'open') dc.send(JSON.stringify(data)); }
 
-// ==================== ОРУЖИЕ И РУЛЕТКА ====================
 const WEAPONS = {
   deagle: { name: 'Desert Eagle', dmg: 45, rate: 0.35, ammo: 7, reload: 1.5, auto: false },
   ak47:   { name: 'АК-47', dmg: 27, rate: 0.11, ammo: 30, reload: 2.0, auto: true },
@@ -510,7 +507,6 @@ function equipRoundWeapon(key) {
   updateWeaponMesh(); updateHUD();
 }
 
-// ==================== ПРОЦЕДУРНЫЕ PBR-ТЕКСТУРЫ ====================
 function makeTexture(type) {
   const c = document.createElement('canvas');
   c.width = 512; c.height = 512;
@@ -564,7 +560,6 @@ function makeTexture(type) {
   return tex;
 }
 
-// ==================== 3D-МИР И МОДЕЛИ ====================
 let scene, camera, renderer, weaponGroup, enemyMesh, muzzleLight, muzzleMesh;
 let animParts = { bolt: null, mag: null, blade: null, legL: null, legR: null, armR: null };
 let playerPos, playerVel, enemyTargetPos;
@@ -820,7 +815,6 @@ function updateWeaponMesh() {
   weaponGroup.position.set(0.25, -0.22, -0.45);
 }
 
-// ==================== ЧАСТИЦЫ ====================
 function spawnShellCasing() {
   const geo = new THREE.CylinderGeometry(0.008, 0.008, 0.032, 8);
   const mat = new THREE.MeshStandardMaterial({ color: 0xfbbf24, metalness: 0.9, roughness: 0.2 });
@@ -842,7 +836,6 @@ function spawnImpactSparks(point) {
   }
 }
 
-// ==================== УПРАВЛЕНИЕ ====================
 const keys = {};
 let mouseDownLeft = false;
 
@@ -944,5 +937,17 @@ function tryShoot() {
 }
 
 function tryKnifeAttack(dmg) {
-  const now = performance.now() / 1000; if (now - lastShotTime < 0.45) return;
-  lastShot
+  const now = performance.now() / 1000;
+  if (now - lastShotTime < 0.45) return;
+  lastShotTime = now;
+  slashProgress = 1.0;
+  isInspecting = false;
+  playSfx('knife');
+  if (playerPos.distanceTo(enemyTargetPos) < 2.6) {
+    showHitmarker();
+    spawnImpactSparks(enemyTargetPos.clone().add(new THREE.Vector3(0, 1.2, 0)));
+    if (vsBot) {
+      botHp = Math.max(0, botHp - dmg);
+      if (botHp === 0) { myScore++; updateScoreUI(); setTimeout(startNewRound, 1200); }
+    } else {
+      sendNet({ type: 'shoot', from: camera.position.toArray(), to
