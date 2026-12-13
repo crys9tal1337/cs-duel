@@ -5,30 +5,54 @@ const WEAPONS = {
 };
 var currentWeaponKey = 'deagle', activeSlot = 1, ammo = 7, isReloading = false;
 var isInspecting = false, inspectTimer = 0, lastShotTime = 0, isZoomed = false, canPlay = true;
+var roundLock = false;
 
-function rollWeaponKey() { const r = Math.random() * 100; return r < 10 ? 'awp' : (r < 50 ? 'ak47' : 'deagle'); }
-function startNewRound() { const chosen = rollWeaponKey(); sendNet({ type: 'round_start', weapon: chosen }); runWheelAnimation(chosen); }
+function rollWeaponKey() {
+  const r = Math.random() * 100;
+  return r < 10 ? 'awp' : (r < 50 ? 'ak47' : 'deagle');
+}
+
+function startNewRound() {
+  if (roundLock) return;
+  roundLock = true;
+  const chosen = rollWeaponKey();
+  if (!vsBot && typeof sendNet === 'function') {
+    try { sendNet({ type: 'round_start', weapon: chosen }); } catch (e) {}
+  }
+  runWheelAnimation(chosen);
+}
 
 function runWheelAnimation(chosenKey) {
   canPlay = false; isZoomed = false; updateZoomVisual();
-  const overlay = document.getElementById('wheel-overlay'), track = document.getElementById('wheel-track');
-  overlay.style.display = 'flex'; track.style.transition = 'none'; track.style.transform = 'translateX(0px)'; track.innerHTML = '';
+  const overlay = document.getElementById('wheel-overlay');
+  const track = document.getElementById('wheel-track');
+  overlay.style.display = 'flex';
+  track.style.transition = 'none';
+  track.style.transform = 'translateX(0px)';
+  track.innerHTML = '';
+
   const pool = ['deagle','deagle','deagle','deagle','deagle','ak47','ak47','ak47','ak47','awp'];
   for (let i = 0; i < 35; i++) {
     const key = (i === 28) ? chosenKey : pool[Math.floor(Math.random() * pool.length)];
     const div = document.createElement('div');
-    div.className = 'wheel-item w-' + key; div.innerText = WEAPONS[key].name;
+    div.className = 'wheel-item w-' + key;
+    div.innerText = WEAPONS[key].name;
     track.appendChild(div);
   }
+
   requestAnimationFrame(() => {
     const offset = (28 * 130) - 260 + 65;
     track.style.transition = 'transform 2.6s cubic-bezier(0.12, 0.85, 0.25, 1)';
     track.style.transform = 'translateX(-' + offset + 'px)';
   });
+
   setTimeout(() => {
     overlay.style.display = 'none';
-    equipRoundWeapon(chosenKey); resetPositions(); canPlay = true;
-    try { document.body.requestPointerLock(); } catch(e) {}
+    equipRoundWeapon(chosenKey);
+    resetPositions();
+    canPlay = true;
+    roundLock = false;
+    try { document.body.requestPointerLock(); } catch (e) {}
   }, 2900);
 }
 
@@ -152,6 +176,7 @@ function showHitmarker() {
 }
 
 function tryShoot() {
+  if (!canPlay || roundLock) return;
   if (activeSlot === 3) return tryKnifeAttack(35);
   if (isReloading || ammo <= 0) return;
   const w = WEAPONS[currentWeaponKey], now = performance.now() / 1000;
@@ -175,23 +200,24 @@ function tryShoot() {
   }
 
   spawnTracer(camera.position.clone().add(new THREE.Vector3(0, -0.1, 0)), endPoint);
-  if (vsBot && hitDamage > 0) {
+  if (vsBot && hitDamage > 0 && botHp > 0) {
     botHp = Math.max(0, botHp - hitDamage);
     if (botHp === 0) { myScore++; updateScoreUI(); setTimeout(startNewRound, 1200); }
-  } else {
+  } else if (!vsBot && typeof sendNet === 'function') {
     sendNet({ type: 'shoot', from: camera.position.toArray(), to: endPoint.toArray(), damage: hitDamage });
   }
 }
 
 function tryKnifeAttack(dmg) {
+  if (!canPlay || roundLock) return;
   const now = performance.now() / 1000; if (now - lastShotTime < 0.45) return;
   lastShotTime = now; weaponGroup.position.z -= 0.16;
   if (playerPos.distanceTo(enemyTargetPos) < 2.6) {
     showHitmarker();
-    if (vsBot) {
+    if (vsBot && botHp > 0) {
       botHp = Math.max(0, botHp - dmg);
       if (botHp === 0) { myScore++; updateScoreUI(); setTimeout(startNewRound, 1200); }
-    } else {
+    } else if (!vsBot && typeof sendNet === 'function') {
       sendNet({ type: 'shoot', from: camera.position.toArray(), to: enemyTargetPos.toArray(), damage: dmg });
     }
   }
@@ -299,7 +325,7 @@ function animate() {
     weaponGroup.rotation.x += (0 - weaponGroup.rotation.x) * 10 * dt;
   }
 
-  if (vsBot && botHp > 0) {
+  if (vsBot && botHp > 0 && canPlay && !roundLock) {
     const dx = playerPos.x - enemyTargetPos.x;
     const dz = playerPos.z - enemyTargetPos.z;
     enemyTargetYaw = Math.atan2(-dx, -dz);
@@ -309,12 +335,12 @@ function animate() {
       botShootTimer = 1.4;
       const bHead = enemyTargetPos.clone().add(new THREE.Vector3(0, 1.5, 0));
       spawnTracer(bHead, playerPos.clone());
-      if (Math.random() < 0.3) {
+      if (Math.random() < 0.3 && hp > 0) {
         hp = Math.max(0, hp - 20); updateHUD();
-        if (hp === 0) { enemyScore++; updateScoreUI(); startNewRound(); }
+        if (hp === 0) { enemyScore++; updateScoreUI(); setTimeout(startNewRound, 1200); }
       }
     }
-  } else {
+  } else if (!vsBot && typeof sendNet === 'function') {
     sendNet({ type: 'state', x: playerPos.x, y: playerPos.y - targetEyeY, z: playerPos.z, yaw: yaw, crouch: crouching });
   }
 
