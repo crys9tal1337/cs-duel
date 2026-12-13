@@ -169,7 +169,7 @@
       <div>1. <b>Хост</b> нажимает «Создать ключ» и кидает другу:</div>
       <button class="btn-primary" id="btn-manual-host"
         style="padding:7px;font-size:12px;">Создать ключ приглашения</button>
-      <textarea id="manual-out" readonly placeholder="Ваш ключ появится здесь..."></textarea>
+      <textarea id="manual-out" readonly placeholder="Ваш ключ..."></textarea>
       <div style="margin-top:4px;">2. Вставьте ключ от друга и нажмите:</div>
       <textarea id="manual-in" placeholder="Вставьте ключ от друга сюда..."></textarea>
       <button class="btn-secondary" id="btn-manual-accept"
@@ -219,8 +219,9 @@
 </div>
 
 <script>
-const statusEl = document.getElementById('status-text');
-const joinInput = document.getElementById('join-input');
+const $ = id => document.getElementById(id);
+const statusEl = $('status-text');
+const joinInput = $('join-input');
 
 if (typeof THREE === 'undefined' || !THREE.WebGLRenderer) {
   statusEl.style.color = '#f85149';
@@ -292,8 +293,8 @@ function createPeerConnection(topic) {
 function setupDataChannel() {
   dc.onopen = () => {
     if (sse) sse.close();
-    document.getElementById('ui-overlay').style.display = 'none';
-    document.getElementById('hud').style.display = 'block';
+    $('ui-overlay').style.display = 'none';
+    $('hud').style.display = 'block';
     init3D();
     if (isHost) startNewRound();
   };
@@ -301,7 +302,7 @@ function setupDataChannel() {
   dc.onclose = () => alert('Соперник отключился от матча.');
 }
 
-document.getElementById('btn-create').onclick = () => {
+$('btn-create').onclick = () => {
   if (typeof THREE === 'undefined' || !THREE.WebGLRenderer) {
     return alert('Сначала загрузите three.min.js!');
   }
@@ -326,11 +327,11 @@ document.getElementById('btn-create').onclick = () => {
       await pc.addIceCandidate(new RTCIceCandidate(msg.candidate)).catch(() => {});
     }
   }, () => {
-    document.getElementById('room-box').style.display = 'block';
-    document.getElementById('room-id-text').innerText = roomCode;
+    $('room-box').style.display = 'block';
+    $('room-id-text').innerText = roomCode;
     statusEl.style.color = '#3fb950';
     statusEl.innerText = 'Комната создана! Отправьте код или ссылку другу.';
-    document.getElementById('btn-copy-link').onclick = () => {
+    $('btn-copy-link').onclick = () => {
       const link = location.origin + location.pathname + '?room=' + roomCode;
       navigator.clipboard.writeText(link);
       statusEl.innerText = 'Ссылка скопирована! Ждём входа друга...';
@@ -338,11 +339,11 @@ document.getElementById('btn-create').onclick = () => {
   }, () => {
     statusEl.style.color = '#f85149';
     statusEl.innerText = 'Облако недоступно. Используйте «Прямое подключение»!';
-    document.getElementById('manual-box').style.display = 'block';
+    $('manual-box').style.display = 'block';
   });
 };
 
-document.getElementById('btn-join').onclick = () => {
+$('btn-join').onclick = () => {
   if (typeof THREE === 'undefined' || !THREE.WebGLRenderer) {
     return alert('Сначала загрузите three.min.js!');
   }
@@ -371,24 +372,23 @@ document.getElementById('btn-join').onclick = () => {
   }, () => {
     statusEl.style.color = '#f85149';
     statusEl.innerText = 'Облако недоступно. Используйте «Прямое подключение»!';
-    document.getElementById('manual-box').style.display = 'block';
+    $('manual-box').style.display = 'block';
   });
 };
 
-document.getElementById('btn-toggle-manual').onclick = () => {
-  const box = document.getElementById('manual-box');
+$('btn-toggle-manual').onclick = () => {
+  const box = $('manual-box');
   box.style.display = box.style.display === 'none' ? 'block' : 'none';
 };
 
-document.getElementById('btn-manual-host').onclick = async () => {
+$('btn-manual-host').onclick = async () => {
   isHost = true;
   statusEl.style.color = '#d29922';
   statusEl.innerText = 'Генерация ключа (1-2 сек)...';
   pc = new RTCPeerConnection(ICE_CFG);
   pc.onicecandidate = e => {
     if (!e.candidate) {
-      const out = document.getElementById('manual-out');
-      out.value = btoa(JSON.stringify(pc.localDescription));
+      $('manual-out').value = btoa(JSON.stringify(pc.localDescription));
       statusEl.style.color = '#3fb950';
       statusEl.innerText = 'Ключ готов! Скопируйте его и отправьте другу.';
     }
@@ -399,8 +399,8 @@ document.getElementById('btn-manual-host').onclick = async () => {
   await pc.setLocalDescription(offer);
 };
 
-document.getElementById('btn-manual-accept').onclick = async () => {
-  const raw = document.getElementById('manual-in').value.trim();
+$('btn-manual-accept').onclick = async () => {
+  const raw = $('manual-in').value.trim();
   if (!raw) return alert('Вставьте ключ от друга!');
   try {
     const desc = JSON.parse(atob(raw));
@@ -411,8 +411,7 @@ document.getElementById('btn-manual-accept').onclick = async () => {
       pc.ondatachannel = e => { dc = e.channel; setupDataChannel(); };
       pc.onicecandidate = e => {
         if (!e.candidate) {
-          const out = document.getElementById('manual-out');
-          out.value = btoa(JSON.stringify(pc.localDescription));
+          $('manual-out').value = btoa(JSON.stringify(pc.localDescription));
           statusEl.style.color = '#3fb950';
           statusEl.innerText = 'Скопируйте ответный ключ сверху и отправьте Хосту!';
         }
@@ -427,13 +426,13 @@ document.getElementById('btn-manual-accept').onclick = async () => {
   } catch { alert('Неверный ключ. Скопируйте его полностью.'); }
 };
 
-document.getElementById('btn-bot').onclick = () => {
+$('btn-bot').onclick = () => {
   if (typeof THREE === 'undefined' || !THREE.WebGLRenderer) {
     return alert('Сначала загрузите three.min.js!');
   }
   vsBot = true; isHost = true;
-  document.getElementById('ui-overlay').style.display = 'none';
-  document.getElementById('hud').style.display = 'block';
+  $('ui-overlay').style.display = 'none';
+  $('hud').style.display = 'block';
   init3D();
   startNewRound();
 };
@@ -463,8 +462,8 @@ function startNewRound() {
 
 function runWheelAnimation(chosenKey) {
   canPlay = false; isZoomed = false; updateZoomVisual();
-  const overlay = document.getElementById('wheel-overlay');
-  const track = document.getElementById('wheel-track');
+  const overlay = $('wheel-overlay');
+  const track = $('wheel-track');
   overlay.style.display = 'flex';
   track.style.transition = 'none';
   track.style.transform = 'translateX(0px)';
@@ -487,7 +486,7 @@ function runWheelAnimation(chosenKey) {
     equipRoundWeapon(chosenKey);
     resetPositions();
     canPlay = true;
-    document.body.requestPointerLock?.();
+    if (document.body.requestPointerLock) document.body.requestPointerLock();
   }, 2900);
 }
 
@@ -586,7 +585,6 @@ function buildArena() {
   addBox(11, 1.5, 8, 2.6, 3.0, 2.6, 0x768390);
 }
 
-// ==================== УЛУЧШЕННАЯ 3D-МОДЕЛЬ БОЙЦА (СПЕЦНАЗ) ====================
 function createHumanModel(shirtColor) {
   const group = new THREE.Group();
 
@@ -597,7 +595,6 @@ function createHumanModel(shirtColor) {
   const matPants = new THREE.MeshStandardMaterial({ color: 0x22272e, roughness: 0.8 });
   const matVisor = new THREE.MeshStandardMaterial({ color: 0x388bfd, roughness: 0.1, metalness: 0.95 });
 
-  // Торс и многослойный тактический бронежилет Molle
   const torso = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.72, 0.28), matUniform);
   torso.position.y = 1.16; torso.castShadow = true; torso.name = 'body';
 
@@ -607,21 +604,18 @@ function createHumanModel(shirtColor) {
   const belt = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.08, 0.32), matKevlar);
   belt.position.y = 0.82; belt.name = 'body';
 
-  // Подсумки на жилете
   for (let i = -1; i <= 1; i++) {
     const pouch = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.16, 0.06), matMetal);
     pouch.position.set(i * 0.14, 1.04, 0.18); pouch.name = 'body';
     group.add(pouch);
   }
 
-  // Наплечники
   const padL = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.18, 0.26), matKevlar);
   padL.position.set(-0.34, 1.42, 0); padL.rotation.z = 0.25; padL.name = 'body';
   const padR = padL.clone();
   padR.position.x = 0.34; padR.rotation.z = -0.25;
   group.add(torso, chestRig, belt, padL, padR);
 
-  // Голова, шлем, наушники и тактический визор
   const head = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.28, 0.28), matSkin);
   head.position.y = 1.7; head.castShadow = true; head.name = 'head';
 
@@ -640,7 +634,6 @@ function createHumanModel(shirtColor) {
 
   group.add(head, mask, helmet, visor, earL, earR);
 
-  // Ноги с наколенниками и берцами
   const legL = new THREE.Group();
   legL.position.set(-0.15, 0.78, 0);
   const thighL = new THREE.Mesh(new THREE.BoxGeometry(0.19, 0.72, 0.21), matPants);
@@ -657,7 +650,6 @@ function createHumanModel(shirtColor) {
   enemyParts.legR = legR;
   group.add(legL, legR);
 
-  // Боевые руки с винтовкой
   const armL = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.56, 0.15), matUniform);
   armL.position.set(-0.34, 1.22, 0.16); armL.rotation.set(-0.85, 0.35, 0);
   const armR = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.56, 0.15), matUniform);
@@ -671,13 +663,11 @@ function createHumanModel(shirtColor) {
   return group;
 }
 
-// ==================== УЛУЧШЕННЫЕ 3D-МОДЕЛИ ОРУЖИЯ И ПЕРЧАТОК ====================
 function addGloves(type) {
   const matGlove = new THREE.MeshStandardMaterial({ color: 0x1c2128, roughness: 0.75 });
   const matKnuckle = new THREE.MeshStandardMaterial({ color: 0x3b4252, roughness: 0.35, metalness: 0.6 });
   const matSleeve = new THREE.MeshStandardMaterial({ color: 0x2b313a, roughness: 0.85 });
 
-  // Правая рука (держит рукоять)
   const rHand = new THREE.Group();
   const rPalm = new THREE.Mesh(new THREE.BoxGeometry(0.068, 0.085, 0.095), matGlove);
   const rKnuck = new THREE.Mesh(new THREE.BoxGeometry(0.072, 0.022, 0.03), matKnuckle);
@@ -696,7 +686,6 @@ function addGloves(type) {
     rHand.position.set(0.005, -0.01, 0.01);
     weaponGroup.add(rHand);
   } else {
-    // Для АК-47 и AWP левая рука держит цевьё
     rHand.position.set(0.005, -0.075, 0.095);
     const lHand = new THREE.Group();
     const lPalm = new THREE.Mesh(new THREE.BoxGeometry(0.068, 0.072, 0.095), matGlove);
@@ -720,7 +709,6 @@ function updateWeaponMesh() {
   const glowGreen = new THREE.MeshBasicMaterial({ color: 0x00ff66 });
 
   if (activeSlot === 3) {
-    // Детализированный нож M9 Bayonet
     const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.021, 0.024, 0.16, 16), rubber);
     handle.rotation.x = Math.PI / 2;
     for (let i = -2; i <= 2; i++) {
@@ -890,12 +878,12 @@ function updateZoomVisual() {
   if (!camera) return;
   camera.fov = isZoomed ? 22 : 75;
   camera.updateProjectionMatrix();
-  document.getElementById('sniper-scope').style.display = isZoomed ? 'block' : 'none';
+  $('sniper-scope').style.display = isZoomed ? 'block' : 'none';
   if (weaponGroup) weaponGroup.visible = !isZoomed;
 }
 
 function showHitmarker() {
-  const hm = document.getElementById('hitmarker');
+  const hm = $('hitmarker');
   hm.style.opacity = '1';
   setTimeout(() => { hm.style.opacity = '0'; }, 140);
 }
@@ -1012,6 +1000,59 @@ function resetPositions() {
 }
 
 function updateHUD() {
-  document.getElementById('hp-val').innerText = hp;
+  $('hp-val').innerText = hp;
   const wName = activeSlot === 3 ? 'M9 Bayonet' : WEAPONS[currentWeaponKey].name;
-  document.getElementById('weapon-name').innerText =
+  $('weapon-name').innerText = wName;
+  const aTxt = activeSlot === 3 ? '∞' : (isReloading ? 'Перезарядка...' : ammo + '/' + WEAPONS[currentWeaponKey].ammo);
+  $('ammo-val').innerText = aTxt;
+}
+
+function updateScoreUI() {
+  $('score-me').innerText = myScore;
+  $('score-enemy').innerText = enemyScore;
+}
+
+function animate() {
+  requestAnimationFrame(animate);
+  const dt = Math.min(clock.getDelta(), 0.05);
+
+  if (canPlay) {
+    if (mouseDownLeft && activeSlot === 1 && WEAPONS[currentWeaponKey].auto) tryShoot();
+    const crouching = keys['ControlLeft'] || keys['KeyC'];
+    const targetEyeY = crouching ? 1.05 : 1.7;
+
+    camera.up.set(0, 1, 0);
+    camera.rotation.order = 'YXZ';
+    camera.rotation.y = yaw;
+    camera.rotation.x = pitch;
+    camera.rotation.z = 0;
+
+    const forward = new THREE.Vector3();
+    camera.getWorldDirection(forward);
+    forward.y = 0;
+    if (forward.lengthSq() > 0.0001) forward.normalize();
+    else forward.set(0, 0, -1);
+
+    const right = new THREE.Vector3().crossVectors(forward, new THREE.Vector3(0, 1, 0)).normalize();
+
+    const wishDir = new THREE.Vector3();
+    if (keys['KeyW']) wishDir.add(forward);
+    if (keys['KeyS']) wishDir.sub(forward);
+    if (keys['KeyD']) wishDir.add(right);
+    if (keys['KeyA']) wishDir.sub(right);
+    if (wishDir.lengthSq() > 0) wishDir.normalize();
+
+    const baseSpeed = activeSlot === 3 ? 9.5 : (crouching ? 4.0 : 7.5);
+    if (isGrounded) {
+      playerVel.x = wishDir.x * baseSpeed;
+      playerVel.z = wishDir.z * baseSpeed;
+      if (keys['Space']) {
+        playerVel.y = 7.6; isGrounded = false;
+        playerVel.x *= 1.12; playerVel.z *= 1.12;
+      }
+    } else {
+      playerVel.x += wishDir.x * 14 * dt;
+      playerVel.z += wishDir.z * 14 * dt;
+      const horizSpeed = Math.hypot(playerVel.x, playerVel.z);
+      if (horizSpeed > 15) {
+        playerVel.x
