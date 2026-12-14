@@ -20,14 +20,14 @@ var isHost = false, vsBot = false, myScore = 0, enemyScore = 0, roomCode = '';
 
 const ICE_CFG = {
   iceServers: [
-    { urls: 'stun:stun.yandex.ru:3478' },
-    { urls: 'stun:stun.sipnet.ru:3478' },
+    { urls: 'stun:google.com' },
     { urls: 'stun:google.com' }
   ]
 };
 
-// Используем открытое HTTPS-хранилище комнат (работает в РФ по порту 443 без блокировок)
-const DB_URL = 'https://firebasedatabase.app';
+// Используем открытый CORS-совместимый REST-сервис keyvalue.immanuel.co (не требует ключей и работает по HTTPS 443)
+const KV_API = 'https://immanuel.co';
+const APP_KEY = 'cs1v1perm2026';
 
 function genRoomCode() {
   const c = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -58,20 +58,35 @@ function setupDataChannel() {
   dc.onclose = () => alert('Соперник отключился от матча.');
 }
 
-async function dbSet(path, data) {
-  const res = await fetch(DB_URL + path + '.json', {
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(data)
+async function gatherFastSdp(peerConn) {
+  return new Promise(resolve => {
+    if (peerConn.iceGatheringState === 'complete') return resolve(peerConn.localDescription);
+    const done = () => {
+      peerConn.removeEventListener('icegatheringstatechange', onState);
+      resolve(peerConn.localDescription);
+    };
+    const onState = () => { if (peerConn.iceGatheringState === 'complete') done(); };
+    peerConn.addEventListener('icegatheringstatechange', onState);
+    setTimeout(done, 1000);
   });
-  if (!res.ok) throw new Error('HTTP ' + res.status);
-  return res.json();
 }
 
-async function dbGet(path) {
-  const res = await fetch(DB_URL + path + '.json');
-  if (!res.ok) throw new Error('HTTP ' + res.status);
-  return res.json();
+async function kvWrite(key, obj) {
+  const encoded = encodeURIComponent(btoa(JSON.stringify(obj)));
+  const res = await fetch(`${KV_API}UpdateValue/${APP_KEY}/${key}/${encoded}`, { method: 'POST' });
+  if (!res.ok) throw new Error('KV Write Error');
+}
+
+async function kvRead(key) {
+  const res = await fetch(`${KV_API}GetValue/${APP_KEY}/${key}?t=${Date.now()}`);
+  if (!res.ok) return null;
+  const raw = await res.json();
+  if (!raw || raw === 'null' || raw === '') return null;
+  try {
+    return JSON.parse(atob(decodeURIComponent(raw)));
+  } catch (e) {
+    return null;
+  }
 }
 
 // 1. Создание комнаты по 6-значному коду
@@ -90,24 +105,9 @@ document.getElementById('btn-create').onclick = async () => {
 
     const offer = await pc.createOffer();
     await pc.setLocalDescription(offer);
+    const localDesc = await gatherFastSdp(pc);
 
-    // Ждём сбора всех ICE-кандидатов (включая Яндекс STUN) в один пакет
-    await new Promise(resolve => {
-      if (pc.iceGatheringState === 'complete') return resolve();
-      const check = () => {
-        if (pc.iceGatheringState === 'complete') {
-          pc.removeEventListener('icegatheringstatechange', check);
-          resolve();
-        }
-      };
-      pc.addEventListener('icegatheringstatechange', check);
-      setTimeout(resolve, 2500);
-    });
-
-    await dbSet(roomCode, {
-      offer: { type: pc.localDescription.type, sdp: pc.localDescription.sdp },
-      created: Date.now()
-    });
+    await kvWrite('OFFER_' + roomCode, { type: localDesc.type, sdp: localDesc.sdp });
 
     document.getElementById('room-box').style.display = 'block';
     document.getElementById('room-id-text').style.fontSize = '24px';
@@ -120,26 +120,25 @@ document.getElementById('btn-create').onclick = async () => {
       statusEl.innerText = 'Ссылка скопирована! Ждём входа друга...';
     };
 
-    // Ожидаем подключения друга по коду комнаты
     pollTimer = setInterval(async () => {
       try {
-        const roomData = await dbGet(roomCode);
-        if (roomData && roomData.answer && !pc.currentRemoteDescription) {
+        const ans = await kvRead('ANS_' + roomCode);
+        if (ans && ans.sdp && !pc.currentRemoteDescription) {
           clearInterval(pollTimer);
           statusEl.style.color = '#d29922';
-          statusEl.innerText = 'Друг найден! Входим в матч...';
-          await pc.setRemoteDescription(new RTCSessionDescription(roomData.answer));
+          statusEl.innerText = 'Друг зашёл! Входим в матч...';
+          await pc.setRemoteDescription(new RTCSessionDescription(ans));
         }
       } catch (e) {}
-    }, 1000);
+    }, 1200);
   } catch (e) {
     statusEl.style.color = '#f85149';
-    statusEl.innerText = 'Не удалось связаться с облаком. Используйте «Ручной обмен ключами» ниже.';
+    statusEl.innerText = 'Облако недоступно. Используйте «Прямое подключение кодом» ниже!';
     document.getElementById('manual-box').style.display = 'block';
   }
 };
 
-// 2. Подключение друга по 6-значному коду комнаты
+// 2. Подключение друга по 6-значному коду
 document.getElementById('btn-join').onclick = async () => {
   const code = joinInput.value.trim().toUpperCase();
   if (!code) return alert('Введите 6-значный код комнаты друга!');
@@ -150,10 +149,10 @@ document.getElementById('btn-join').onclick = async () => {
   statusEl.innerText = 'Поиск комнаты ' + code + '...';
 
   try {
-    const roomData = await dbGet(code);
-    if (!roomData || !roomData.offer) {
+    const offer = await kvRead('OFFER_' + code);
+    if (!offer || !offer.sdp) {
       statusEl.style.color = '#f85149';
-      statusEl.innerText = 'Комната ' + code + ' не найдена! Проверьте код или попросите друга пересоздать её.';
+      statusEl.innerText = 'Комната ' + code + ' не найдена! Проверьте код.';
       return;
     }
 
@@ -162,32 +161,18 @@ document.getElementById('btn-join').onclick = async () => {
     pc = new RTCPeerConnection(ICE_CFG);
     pc.ondatachannel = e => { dc = e.channel; setupDataChannel(); };
 
-    await pc.setRemoteDescription(new RTCSessionDescription(roomData.offer));
+    await pc.setRemoteDescription(new RTCSessionDescription(offer));
     const answer = await pc.createAnswer();
     await pc.setLocalDescription(answer);
+    const localAns = await gatherFastSdp(pc);
 
-    await new Promise(resolve => {
-      if (pc.iceGatheringState === 'complete') return resolve();
-      const check = () => {
-        if (pc.iceGatheringState === 'complete') {
-          pc.removeEventListener('icegatheringstatechange', check);
-          resolve();
-        }
-      };
-      pc.addEventListener('icegatheringstatechange', check);
-      setTimeout(resolve, 2500);
-    });
-
-    await dbSet(code + '/answer', {
-      type: pc.localDescription.type,
-      sdp: pc.localDescription.sdp
-    });
+    await kvWrite('ANS_' + code, { type: localAns.type, sdp: localAns.sdp });
 
     statusEl.style.color = '#3fb950';
-    statusEl.innerText = 'Ответ отправлен! Запускаем 3D-арену...';
+    statusEl.innerText = 'Подключено! Запускаем 3D-арену...';
   } catch (e) {
     statusEl.style.color = '#f85149';
-    statusEl.innerText = 'Ошибка подключения к комнате. Попробуйте ещё раз.';
+    statusEl.innerText = 'Не удалось подключиться. Попробуйте ещё раз.';
   }
 };
 
@@ -200,18 +185,15 @@ document.getElementById('btn-toggle-manual').onclick = () => {
 document.getElementById('btn-manual-host').onclick = async () => {
   isHost = true; vsBot = false;
   pc = new RTCPeerConnection(ICE_CFG);
-  pc.onicecandidate = e => {
-    if (!e.candidate) {
-      const tok = btoa(JSON.stringify(pc.localDescription));
-      document.getElementById('manual-out').value = tok;
-      navigator.clipboard.writeText(tok).catch(() => {});
-      statusEl.innerText = 'Ключ скопирован! Отправьте его другу.';
-    }
-  };
   dc = pc.createDataChannel('game', { ordered: false, maxRetransmits: 0 });
   setupDataChannel();
   const off = await pc.createOffer();
   await pc.setLocalDescription(off);
+  const localDesc = await gatherFastSdp(pc);
+  const tok = btoa(JSON.stringify(localDesc));
+  document.getElementById('manual-out').value = tok;
+  navigator.clipboard.writeText(tok).catch(() => {});
+  statusEl.innerText = 'Ключ скопирован! Отправьте его другу.';
 };
 
 document.getElementById('btn-manual-accept').onclick = async () => {
@@ -223,17 +205,14 @@ document.getElementById('btn-manual-accept').onclick = async () => {
       isHost = false; vsBot = false;
       pc = new RTCPeerConnection(ICE_CFG);
       pc.ondatachannel = e => { dc = e.channel; setupDataChannel(); };
-      pc.onicecandidate = e => {
-        if (!e.candidate) {
-          const ansTok = btoa(JSON.stringify(pc.localDescription));
-          document.getElementById('manual-out').value = ansTok;
-          navigator.clipboard.writeText(ansTok).catch(() => {});
-          statusEl.innerText = 'Ответный ключ скопирован! Отправьте Хосту.';
-        }
-      };
       await pc.setRemoteDescription(desc);
       const ans = await pc.createAnswer();
       await pc.setLocalDescription(ans);
+      const localAns = await gatherFastSdp(pc);
+      const ansTok = btoa(JSON.stringify(localAns));
+      document.getElementById('manual-out').value = ansTok;
+      navigator.clipboard.writeText(ansTok).catch(() => {});
+      statusEl.innerText = 'Ответный ключ скопирован! Отправьте Хосту.';
     } else if (desc.type === 'answer' && pc) {
       await pc.setRemoteDescription(desc);
     }
@@ -247,7 +226,6 @@ document.getElementById('btn-bot').onclick = () => {
   startOnlineMatch();
 };
 
-// Автоматический вход, если друг открыл ссылку с ?room=XXXXXX
 if (urlParams.get('room')) {
   setTimeout(() => document.getElementById('btn-join').click(), 500);
 }
