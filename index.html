@@ -17,11 +17,12 @@
     .btn-secondary:hover { filter: brightness(1.1); transform: translateY(-1px); }
     .btn-gray { background: #21262d; border: 1px solid #30363d; color: #c9d1d9; font-size: 13px; padding: 9px; }
     .btn-gray:hover { background: #30363d; }
-    input, textarea, select { width: 100%; padding: 10px; margin: 6px 0; border-radius: 8px; border: 1px solid #30363d; background: #0d1117; color: #fff; font-size: 14px; text-align: center; font-weight: bold; }
+    input, textarea, select { width: 100%; padding: 10px; margin: 6px 0; border-radius: 8px; border: 1px solid #30363d; background: #0d1117; color: #fff; font-size: 15px; text-align: center; font-weight: bold; }
+    input { letter-spacing: 2px; font-size: 16px; }
     select { cursor: pointer; color: #f0883e; border-color: #f0883e; }
     textarea { height: 56px; font-size: 11px; letter-spacing: 0; text-align: left; resize: none; user-select: text; font-weight: normal; }
     #room-box { margin-top: 10px; padding: 12px; background: #0d1117; border: 1px dashed #58a6ff; border-radius: 8px; display: none; }
-    #room-id-text { font-size: 18px; font-weight: bold; color: #58a6ff; user-select: text; }
+    #room-id-text { font-size: 24px; font-weight: bold; color: #58a6ff; user-select: text; letter-spacing: 3px; }
     #status-text { margin-top: 10px; font-size: 13px; color: #3fb950; min-height: 18px; }
     #manual-box { display: none; margin-top: 10px; padding: 12px; background: #0d1117; border: 1px solid #30363d; border-radius: 8px; text-align: left; font-size: 12px; }
     .controls-hint { margin-top: 12px; font-size: 12px; color: #8b949e; text-align: left; background: #0d1117; padding: 10px; border-radius: 8px; line-height: 1.5; border: 1px solid #21262d; }
@@ -67,18 +68,18 @@
 
     <button class="btn-primary" id="btn-create">Создать комнату (Авто-ID)</button>
     <div id="room-box">
-      <div style="font-size:12px;color:#8b949e;">Статус комнаты:</div>
+      <div style="font-size:12px;color:#8b949e;">Код вашей комнаты:</div>
       <div id="room-id-text">------</div>
       <button class="btn-secondary" id="btn-copy-link" style="margin-top:8px;padding:7px;font-size:13px;">Скопировать ссылку-приглашение</button>
     </div>
     <hr style="border-color:#30363d;margin:12px 0;">
-    <input type="text" id="join-input" placeholder="ВСТАВЬТЕ ССЫЛКУ ИЛИ КОД ОТ ДРУГА" />
+    <input type="text" id="join-input" placeholder="ВВЕДИТЕ КОД КОМНАТЫ" />
     <button class="btn-secondary" id="btn-join">Подключиться к другу</button>
     <div id="status-text">Проверка 3D-движка...</div>
     <button class="btn-gray" id="btn-toggle-manual" style="margin-top:8px;">Прямое подключение кодом (без серверов)</button>
     <div id="manual-box">
       <div style="color:#58a6ff;font-weight:bold;margin-bottom:4px;">Резервный обмен ключами:</div>
-      <div>Ваш ключ / ссылка (скопировано в буфер):</div>
+      <div>Ваш ключ (скопировано в буфер):</div>
       <textarea id="manual-out" readonly placeholder="Ваш ключ появится здесь..."></textarea>
       <div style="margin-top:4px;">Вставьте ответный код от друга сюда:</div>
       <textarea id="manual-in" placeholder="Вставьте код от друга сюда..."></textarea>
@@ -110,26 +111,26 @@
   </div>
 </div>
 <script src="./three.min.js"></script>
-<script src="./models.js?v=47"></script>
-<script src="./game.js?v=47"></script>
-<script src="./net.js?v=47"></script>
-<script src="./weapon.js?v=47"></script>
-<script src="./round.js?v=47"></script>
-<script src="./visuals.js?v=47"></script>
-<script src="./fx_audio.js?v=47"></script>
-<script src="./sync.js?v=47"></script>
-<script src="./skins.js?v=47"></script>
-<script src="./lego_map.js?v=47"></script>
-<script src="./settings.js?v=47"></script>
-<script src="./hud_pro.js?v=47"></script>
-<script src="./inspect_pro.js?v=47"></script>
-<script src="./knives.js?v=47"></script>
-<script src="./bot_ai.js?v=47"></script>
-<script src="./skin_fx.js?v=47"></script>
-<script src="./valorant_fx.js?v=47"></script>
-<script src="./bullet_fx.js?v=47"></script>
-<script src="./match_stats.js?v=47"></script>
-<script src="./announcer_fx.js?v=47"></script>
-<script src="./knife_attack.js?v=47"></script>
+<script src="./models.js?v=48"></script>
+<script src="./game.js?v=48"></script>
+<script src="./net.js?v=48"></script>
+<script src="./weapon.js?v=48"></script>
+<script src="./round.js?v=48"></script>
+<script src="./visuals.js?v=48"></script>
+<script src="./fx_audio.js?v=48"></script>
+<script src="./sync.js?v=48"></script>
+<script src="./skins.js?v=48"></script>
+<script src="./lego_map.js?v=48"></script>
+<script src="./settings.js?v=48"></script>
+<script src="./hud_pro.js?v=48"></script>
+<script src="./inspect_pro.js?v=48"></script>
+<script src="./knives.js?v=48"></script>
+<script src="./bot_ai.js?v=48"></script>
+<script src="./skin_fx.js?v=48"></script>
+<script src="./valorant_fx.js?v=48"></script>
+<script src="./bullet_fx.js?v=48"></script>
+<script src="./match_stats.js?v=48"></script>
+<script src="./announcer_fx.js?v=48"></script>
+<script src="./knife_attack.js?v=48"></script>
 </body>
 </html>
