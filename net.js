@@ -12,13 +12,19 @@ if (typeof THREE === 'undefined' || !THREE.WebGLRenderer) {
   statusEl.innerText = '3D-движок готов! Нажмите «Создать комнату».';
 }
 
-let pollTimer = null, pc = null, dc = null;
+let pc = null, dc = null;
 var isHost = false, vsBot = false, myScore = 0, enemyScore = 0, roomCode = '';
 
-const ICE_CFG = { iceServers: [] };
+// Обязательно указываем STUN-серверы для соединения через интернет между разными сетями
+const ICE_CFG = {
+  iceServers: [
+    { urls: 'stun:google.com' },
+    { urls: 'stun:google.com' },
+    { urls: 'stun:cloudflare.com' }
+  ]
+};
 
 function startOnlineMatch() {
-  if (pollTimer) clearInterval(pollTimer);
   document.getElementById('ui-overlay').style.display = 'none';
   document.getElementById('hud').style.display = 'block';
   init3D();
@@ -39,7 +45,7 @@ function setupDataChannel() {
   dc.onclose = () => alert('Соперник отключился от матча.');
 }
 
-async function gatherFastSdp(peerConn) {
+async function gatherFullSdp(peerConn) {
   return new Promise(resolve => {
     if (peerConn.iceGatheringState === 'complete') return resolve(peerConn.localDescription);
     const done = () => {
@@ -48,7 +54,7 @@ async function gatherFastSdp(peerConn) {
     };
     const onState = () => { if (peerConn.iceGatheringState === 'complete') done(); };
     peerConn.addEventListener('icegatheringstatechange', onState);
-    setTimeout(done, 700);
+    setTimeout(done, 1800);
   });
 }
 
@@ -62,13 +68,12 @@ function unpackToken(raw) {
   return { type: obj.t, sdp: obj.s };
 }
 
-// 1. Создание комнаты (работает мгновенно, без серверов и блокировок)
+// 1. Создание комнаты
 document.getElementById('btn-create').onclick = async () => {
-  if (pollTimer) clearInterval(pollTimer);
   isHost = true; vsBot = false;
 
   statusEl.style.color = '#d29922';
-  statusEl.innerText = 'Создаём комнату...';
+  statusEl.innerText = 'Сбор сетевых адресов (1.5 сек)...';
 
   if (pc) { try { pc.close(); } catch (e) {} }
   pc = new RTCPeerConnection(ICE_CFG);
@@ -77,7 +82,7 @@ document.getElementById('btn-create').onclick = async () => {
 
   const offer = await pc.createOffer();
   await pc.setLocalDescription(offer);
-  const localDesc = await gatherFastSdp(pc);
+  const localDesc = await gatherFullSdp(pc);
 
   const token = packToken(localDesc);
   const inviteUrl = location.origin + location.pathname + '#room=' + encodeURIComponent(token);
@@ -98,7 +103,7 @@ document.getElementById('btn-create').onclick = async () => {
   };
 };
 
-// 2. Вход в комнату по ссылке или коду друга
+// 2. Вход в комнату и приём ответа
 async function processToken(raw) {
   try {
     const desc = unpackToken(raw);
@@ -114,7 +119,7 @@ async function processToken(raw) {
       await pc.setRemoteDescription(new RTCSessionDescription(desc));
       const answer = await pc.createAnswer();
       await pc.setLocalDescription(answer);
-      const localAns = await gatherFastSdp(pc);
+      const localAns = await gatherFullSdp(pc);
 
       const ansToken = packToken(localAns);
       document.getElementById('room-box').style.display = 'block';
@@ -134,8 +139,16 @@ async function processToken(raw) {
       };
     } else if (desc.type === 'answer' && pc) {
       await pc.setRemoteDescription(new RTCSessionDescription(desc));
-      statusEl.style.color = '#3fb950';
-      statusEl.innerText = 'Друг принят! Запускаем 3D-арену...';
+      statusEl.style.color = '#d29922';
+      statusEl.innerText = 'Установка прямого соединения...';
+
+      // Если провайдеры обоих игроков блокируют прямой P2P (симметричный NAT)
+      setTimeout(() => {
+        if (!dc || dc.readyState !== 'open') {
+          statusEl.style.color = '#f85149';
+          statusEl.innerText = 'Прямое P2P-соединение заблокировано NAT провайдера. Попробуйте с VPN или через мобильный интернет/раздачу Wi-Fi!';
+        }
+      }, 6000);
     }
   } catch (e) {
     statusEl.style.color = '#f85149';
@@ -165,7 +178,6 @@ document.getElementById('btn-bot').onclick = () => {
   startOnlineMatch();
 };
 
-// Если друг перешёл по ссылке #room=... — автоматический вход срабатывает сам
 if (location.hash && location.hash.startsWith('#room=')) {
   setTimeout(() => processToken(location.hash), 300);
 }
