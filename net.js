@@ -38,11 +38,19 @@ function genRoomCode() {
   return r;
 }
 
-function startOnlineMatch(viaRelay) {
+function startOnlineMatch(viaRelay, forcedMap) {
   if (matchStarted) return;
   matchStarted = true;
   useHttpRelay = Boolean(viaRelay);
   if (pollTimer) clearInterval(pollTimer);
+
+  // Применяем карту, которую выбрал Хост комнаты
+  if (forcedMap) {
+    window.selectedMap = forcedMap;
+    localStorage.setItem('cs_map', forcedMap);
+    const mSel = document.getElementById('map-select');
+    if (mSel) mSel.value = forcedMap;
+  }
 
   document.getElementById('ui-overlay').style.display = 'none';
   document.getElementById('hud').style.display = 'block';
@@ -89,7 +97,6 @@ function startHttpRelayLoop() {
   relayTimer = setInterval(async () => {
     const st = getMyCurrentState();
 
-    // Хост автоматически передаёт выпавшее оружие текущего раунда Гостю
     if (isHost && typeof currentWeaponKey !== 'undefined' && roundNumber > lastHostRoundSent) {
       lastHostRoundSent = roundNumber;
       pushRelayEvent({ type: 'sync_round', wep: currentWeaponKey, rNum: roundNumber });
@@ -108,7 +115,6 @@ function startHttpRelayLoop() {
     if (inc) {
       if (inc.st && typeof handleNetworkData === 'function') {
         handleNetworkData(inc.st);
-        // Страховка: если у Гостя оружие отстаёт от Хоста — принудительно ставим то же самое
         if (!isHost && inc.st.rNum && inc.st.rNum > lastGuestRoundPlayed && inc.st.wep) {
           lastGuestRoundPlayed = inc.st.rNum;
           if (typeof spinWheel === 'function') spinWheel(inc.st.wep);
@@ -153,7 +159,6 @@ function applyIncomingDamage(dmg) {
   }
 }
 
-// Перехватываем старт нового раунда у Хоста для синхронизации рулетки
 const origStartRound = window.startNewRound;
 window.startNewRound = function() {
   roundNumber++;
@@ -164,29 +169,56 @@ window.startNewRound = function() {
   }
 };
 
-// Проверка попадания по модельке соперника в онлайн-режиме (для облачного моста)
+// Универсальная проверка попадания по сопернику (находит модель соперника в сцене и по координатам)
+function getEnemyCenter() {
+  if (typeof enemyGroup !== 'undefined' && enemyGroup && enemyGroup.position) {
+    return enemyGroup.position.clone();
+  }
+  if (typeof enemyTargetPos !== 'undefined' && enemyTargetPos) {
+    return enemyTargetPos.clone();
+  }
+  if (typeof scene !== 'undefined' && scene) {
+    let found = null;
+    scene.traverse(obj => {
+      if (obj.isGroup && obj !== weaponGroup && obj.children.length >= 4 && obj.position.lengthSq() > 0.01) {
+        found = obj.position.clone();
+      }
+    });
+    return found;
+  }
+  return null;
+}
+
 window.addEventListener('mousedown', e => {
-  if (e.button !== 0 || !useHttpRelay || vsBot) return;
-  if (typeof camera === 'undefined' || !camera || typeof enemyMesh === 'undefined' || !enemyMesh) return;
+  if (e.button !== 0 || vsBot) return;
+  if (typeof camera === 'undefined' || !camera) return;
   if (typeof canPlay !== 'undefined' && !canPlay) return;
+
+  const slot = typeof activeSlot !== 'undefined' ? activeSlot : 1;
+  if (slot === 1 && typeof ammo !== 'undefined' && ammo <= 0) return;
+  if (slot === 1 && typeof isReloading !== 'undefined' && isReloading) return;
+
+  const ePos = getEnemyCenter();
+  if (!ePos) return;
 
   const ray = new THREE.Raycaster();
   ray.setFromCamera(new THREE.Vector2(0, 0), camera);
 
-  // Проверяем попадание по хитбоксу соперника
-  const enemyBox = new THREE.Box3().setFromCenterAndSize(
-    enemyMesh.position.clone().add(new THREE.Vector3(0, 0.9, 0)),
-    new THREE.Vector3(0.85, 1.85, 0.85)
+  // Широкий и точный хитбокс тела + головы соперника
+  const enemyBox = new THREE.Box3(
+    new THREE.Vector3(ePos.x - 0.55, ePos.y - 0.1, ePos.z - 0.55),
+    new THREE.Vector3(ePos.x + 0.55, ePos.y + 1.95, ePos.z + 0.55)
   );
+
   const hitPt = new THREE.Vector3();
   if (ray.ray.intersectBox(enemyBox, hitPt)) {
     const dist = camera.position.distanceTo(hitPt);
-    // Проверяем, нет ли стены между нами и соперником
+
     let blocked = false;
     if (typeof colliders !== 'undefined') {
       for (const wall of colliders) {
         const wHit = new THREE.Vector3();
-        if (ray.ray.intersectBox(wall, wHit) && camera.position.distanceTo(wHit) < dist) {
+        if (ray.ray.intersectBox(wall, wHit) && camera.position.distanceTo(wHit) < dist - 0.15) {
           blocked = true;
           break;
         }
@@ -194,20 +226,25 @@ window.addEventListener('mousedown', e => {
     }
 
     if (!blocked) {
-      const slot = typeof activeSlot !== 'undefined' ? activeSlot : 1;
-      if (slot === 3 && dist > 2.6) return;
+      if (slot === 3 && dist > 3.0) return;
 
-      const isHead = hitPt.y >= enemyMesh.position.y + 1.38;
+      const isHead = hitPt.y >= ePos.y + 1.35;
       const wKey = typeof currentWeaponKey !== 'undefined' ? currentWeaponKey : 'deagle';
-      let dmg = 35;
+      let dmg = 45;
       if (slot === 3) dmg = 55;
       else if (wKey === 'awp') dmg = isHead ? 400 : 115;
-      else if (wKey === 'ak47') dmg = isHead ? 110 : 28;
-      else dmg = isHead ? 120 : 45;
+      else if (wKey === 'ak47') dmg = isHead ? 110 : 30;
+      else dmg = isHead ? 120 : 48;
 
       const hm = document.getElementById('hitmarker');
-      if (hm) { hm.style.opacity = '1'; setTimeout(() => hm.style.opacity = '0', 120); }
-      pushRelayEvent({ type: 'hit_player', dmg: dmg });
+      if (hm) { hm.style.opacity = '1'; setTimeout(() => hm.style.opacity = '0', 140); }
+      if (typeof window.playHitSound === 'function') window.playHitSound(isHead);
+
+      if (useHttpRelay) {
+        pushRelayEvent({ type: 'hit_player', dmg: dmg });
+      } else if (dc && dc.readyState === 'open') {
+        try { dc.send(JSON.stringify({ type: 'hit', dmg: dmg })); } catch (err) {}
+      }
     }
   }
 }, true);
@@ -221,9 +258,15 @@ window.sendNet = function(data) {
 };
 
 function setupDataChannel() {
-  dc.onopen = () => startOnlineMatch(false);
+  dc.onopen = () => startOnlineMatch(false, window.selectedMap);
   dc.onmessage = e => {
-    if (typeof handleNetworkData === 'function') handleNetworkData(JSON.parse(e.data));
+    const msg = JSON.parse(e.data);
+    if (msg.type === 'map_sync' && !isHost && msg.map) {
+      window.selectedMap = msg.map;
+      localStorage.setItem('cs_map', msg.map);
+    } else if (typeof handleNetworkData === 'function') {
+      handleNetworkData(msg);
+    }
   };
   dc.onclose = () => {
     if (!useHttpRelay) alert('Соперник отключился от матча.');
@@ -308,6 +351,7 @@ document.getElementById('btn-create').onclick = async () => {
   if (pollTimer) clearInterval(pollTimer);
   matchStarted = false;
   isHost = true; vsBot = false; roomCode = genRoomCode();
+  const chosenMap = window.selectedMap || localStorage.getItem('cs_map') || 'lego';
 
   statusEl.style.color = '#d29922';
   statusEl.innerText = 'Создание комнаты ' + roomCode + '...';
@@ -321,7 +365,11 @@ document.getElementById('btn-create').onclick = async () => {
   await pc.setLocalDescription(offer);
   const localDesc = await gatherFullSdp(pc);
 
-  const ok = await signalWrite('cs1v1_o_' + roomCode, { type: localDesc.type, sdp: localDesc.sdp });
+  const ok = await signalWrite('cs1v1_o_' + roomCode, {
+    type: localDesc.type,
+    sdp: localDesc.sdp,
+    map: chosenMap
+  });
 
   if (ok) {
     document.getElementById('room-box').style.display = 'block';
@@ -344,7 +392,7 @@ document.getElementById('btn-create').onclick = async () => {
         await pc.setRemoteDescription(new RTCSessionDescription(ans));
 
         setTimeout(() => {
-          if (!matchStarted) startOnlineMatch(true);
+          if (!matchStarted) startOnlineMatch(true, chosenMap);
         }, 2500);
       }
     }, 1000);
@@ -379,7 +427,9 @@ document.getElementById('btn-join').onclick = async () => {
     return;
   }
 
-  statusEl.innerText = 'Комната найдена! Подключаемся...';
+  const hostMap = offer.map || 'lego';
+  statusEl.innerText = 'Комната найдена! Загружаем карту хоста...';
+
   if (pc) { try { pc.close(); } catch (e) {} }
   pc = new RTCPeerConnection(ICE_CFG);
   pc.ondatachannel = e => { dc = e.channel; setupDataChannel(); };
@@ -394,7 +444,7 @@ document.getElementById('btn-join').onclick = async () => {
   statusEl.innerText = 'Подключено! Запускаем 3D-арену...';
 
   setTimeout(() => {
-    if (!matchStarted) startOnlineMatch(true);
+    if (!matchStarted) startOnlineMatch(true, hostMap);
   }, 2500);
 };
 
@@ -405,7 +455,7 @@ document.getElementById('btn-toggle-manual').onclick = () => {
 
 document.getElementById('btn-bot').onclick = () => {
   vsBot = true; isHost = true;
-  startOnlineMatch(false);
+  startOnlineMatch(false, window.selectedMap);
 };
 
 if (urlParams.get('room')) {
