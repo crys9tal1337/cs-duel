@@ -17,7 +17,9 @@
     .btn-secondary:hover { filter: brightness(1.1); transform: translateY(-1px); }
     .btn-gray { background: #21262d; border: 1px solid #30363d; color: #c9d1d9; font-size: 13px; padding: 9px; }
     .btn-gray:hover { background: #30363d; }
-    input, textarea { width: 100%; padding: 10px; margin: 6px 0; border-radius: 8px; border: 1px solid #30363d; background: #0d1117; color: #fff; font-size: 16px; text-align: center; letter-spacing: 2px; font-weight: bold; }
+    input, textarea, select { width: 100%; padding: 10px; margin: 6px 0; border-radius: 8px; border: 1px solid #30363d; background: #0d1117; color: #fff; font-size: 15px; text-align: center; font-weight: bold; }
+    input { letter-spacing: 2px; font-size: 16px; }
+    select { cursor: pointer; color: #f0883e; border-color: #f0883e; }
     textarea { height: 56px; font-size: 11px; letter-spacing: 0; text-align: left; resize: none; user-select: text; font-weight: normal; }
     #room-box { margin-top: 10px; padding: 12px; background: #0d1117; border: 1px dashed #58a6ff; border-radius: 8px; display: none; }
     #room-id-text { font-size: 24px; font-weight: bold; color: #58a6ff; user-select: text; letter-spacing: 3px; }
@@ -56,6 +58,14 @@
   <div class="panel">
     <h1>CS 1v1 ONLINE DUEL</h1>
     <p class="sub">Полноценный 3D-шутер для дуэли 1 на 1 с другом</p>
+
+    <select id="skin-select">
+      <option value="default">Скин: Стандарт (Factory New)</option>
+      <option value="fade">Скин: Градиент (Fade)</option>
+      <option value="asiimov">Скин: Азимов (Asiimov)</option>
+      <option value="case">Скин: Поверхностная закалка</option>
+    </select>
+
     <button class="btn-primary" id="btn-create">Создать комнату (Авто-ID)</button>
     <div id="room-box">
       <div style="font-size:12px;color:#8b949e;">Код вашей комнаты:</div>
@@ -102,13 +112,14 @@
   </div>
 </div>
 <script src="./three.min.js"></script>
-<script src="./models.js?v=9"></script>
-<script src="./game.js?v=9"></script>
-<script src="./net.js?v=9"></script>
-<script src="./weapon.js?v=9"></script>
-<script src="./round.js?v=9"></script>
-<script src="./visuals.js?v=9"></script>
-<script src="./fx_audio.js?v=9"></script>
-<script src="./sync.js?v=9"></script>
+<script src="./models.js?v=11"></script>
+<script src="./game.js?v=11"></script>
+<script src="./net.js?v=11"></script>
+<script src="./weapon.js?v=11"></script>
+<script src="./round.js?v=11"></script>
+<script src="./visuals.js?v=11"></script>
+<script src="./fx_audio.js?v=11"></script>
+<script src="./sync.js?v=11"></script>
+<script src="./skins.js?v=11"></script>
 </body>
 </html>
