@@ -15,25 +15,16 @@ if (typeof THREE === 'undefined' || !THREE.WebGLRenderer) {
 const urlParams = new URLSearchParams(window.location.search);
 if (urlParams.get('room')) joinInput.value = urlParams.get('room').toUpperCase();
 
-let pollTimer = null, pc = null, dc = null;
+let pollTimer = null, relayTimer = null, pc = null, dc = null;
 var isHost = false, vsBot = false, myScore = 0, enemyScore = 0, roomCode = '';
+let matchStarted = false, useHttpRelay = false;
 
-// Собираем STUN/TURN адреса с точными портами для надёжного соединения через интернет
 const ICE_CFG = {
   iceServers: [
-    { urls: 'stun:' + 'google.com' + ':19302' },
-    { urls: 'stun:' + 'google.com' + ':19302' },
-    { urls: 'stun:' + 'cloudflare.com' + ':3478' },
-    {
-      urls: 'turn:' + 'openrelay.metered.ca' + ':80',
-      username: 'openrelayproject',
-      credential: 'openrelayproject'
-    },
-    {
-      urls: 'turn:' + 'openrelay.metered.ca' + ':443',
-      username: 'openrelayproject',
-      credential: 'openrelayproject'
-    }
+    { urls: 'stun:google.com' },
+    { urls: 'stun:google.com' },
+    { urls: 'stun:google.com' },
+    { urls: 'stun:cloudflare.com' }
   ]
 };
 
@@ -44,26 +35,58 @@ function genRoomCode() {
   return r;
 }
 
-function startOnlineMatch() {
+function startOnlineMatch(viaRelay) {
+  if (matchStarted) return;
+  matchStarted = true;
+  useHttpRelay = Boolean(viaRelay);
   if (pollTimer) clearInterval(pollTimer);
+
   document.getElementById('ui-overlay').style.display = 'none';
   document.getElementById('hud').style.display = 'block';
   init3D();
   if (isHost && typeof startNewRound === 'function') startNewRound();
+
+  if (useHttpRelay && roomCode) {
+    startHttpRelayLoop();
+  }
+}
+
+// Резервный облачный канал, если NAT провайдера блокирует прямой P2P
+let lastOutPacket = null, sendingRelay = false;
+function startHttpRelayLoop() {
+  const myTag = isHost ? 'h' : 'g';
+  const enTag = isHost ? 'g' : 'h';
+
+  relayTimer = setInterval(async () => {
+    if (lastOutPacket && !sendingRelay) {
+      sendingRelay = true;
+      const pkt = lastOutPacket;
+      lastOutPacket = null;
+      signalWrite('cs1v1_pkt_' + roomCode + '_' + myTag, pkt).finally(() => { sendingRelay = false; });
+    }
+    const inc = await signalRead('cs1v1_pkt_' + roomCode + '_' + enTag);
+    if (inc && typeof handleNetworkData === 'function') {
+      handleNetworkData(inc);
+    }
+  }, 120);
 }
 
 window.sendNet = function(data) {
   if (dc && dc.readyState === 'open') {
     try { dc.send(JSON.stringify(data)); } catch (e) {}
+  } else if (useHttpRelay) {
+    lastOutPacket = data;
   }
 };
 
 function setupDataChannel() {
-  dc.onopen = () => startOnlineMatch();
+  dc.onopen = () => startOnlineMatch(false);
   dc.onmessage = e => {
     if (typeof handleNetworkData === 'function') handleNetworkData(JSON.parse(e.data));
   };
-  dc.onclose = () => alert('Соперник отключился от матча.');
+  dc.onclose = () => {
+    if (!useHttpRelay) alert('Соперник отключился от матча.');
+  };
 }
 
 async function gatherFullSdp(peerConn) {
@@ -75,15 +98,14 @@ async function gatherFullSdp(peerConn) {
     };
     const onState = () => { if (peerConn.iceGatheringState === 'complete') done(); };
     peerConn.addEventListener('icegatheringstatechange', onState);
-    setTimeout(done, 2200);
+    setTimeout(done, 1800);
   });
 }
 
-// Универсальный клиент с автоперебором свободных HTTPS-шлюзов для обмена 6-значным кодом
 const ENDPOINTS = [
   {
     put: async (k, val) => {
-      const r = await fetch('https://' + 'textdb.dev' + '/api/data/' + k, {
+      const r = await fetch('https://textdb.dev' + k, {
         method: 'POST',
         headers: { 'Content-Type': 'text/plain' },
         body: JSON.stringify(val)
@@ -91,7 +113,7 @@ const ENDPOINTS = [
       if (!r.ok) throw new Error('err');
     },
     get: async (k) => {
-      const r = await fetch('https://' + 'textdb.dev' + '/api/data/' + k + '?t=' + Date.now());
+      const r = await fetch('https://textdb.dev' + k + '?t=' + Date.now());
       if (!r.ok) return null;
       const txt = await r.text();
       return txt ? JSON.parse(txt) : null;
@@ -99,14 +121,14 @@ const ENDPOINTS = [
   },
   {
     put: async (k, val) => {
-      const r = await fetch('https://' + 'ntfy.sh' + '/' + k, {
+      const r = await fetch('https://ntfy.sh' + k, {
         method: 'POST',
         body: JSON.stringify(val)
       });
       if (!r.ok) throw new Error('err');
     },
     get: async (k) => {
-      const r = await fetch('https://' + 'ntfy.sh' + '/' + k + '/json?poll=1&since=60s');
+      const r = await fetch('https://ntfy.sh' + k + '/json?poll=1&since=60s');
       if (!r.ok) return null;
       const lines = (await r.text()).trim().split('\n');
       for (let i = lines.length - 1; i >= 0; i--) {
@@ -144,6 +166,7 @@ async function signalRead(key) {
 // 1. Создание комнаты по 6-значному Авто-ID
 document.getElementById('btn-create').onclick = async () => {
   if (pollTimer) clearInterval(pollTimer);
+  matchStarted = false;
   isHost = true; vsBot = false; roomCode = genRoomCode();
 
   statusEl.style.color = '#d29922';
@@ -179,21 +202,13 @@ document.getElementById('btn-create').onclick = async () => {
         statusEl.style.color = '#d29922';
         statusEl.innerText = 'Друг зашёл! Входим в матч...';
         await pc.setRemoteDescription(new RTCSessionDescription(ans));
+
+        // Если прямой P2P не пробил NAT за 3.5 сек — запускаем матч через облачный мост без зависания!
+        setTimeout(() => {
+          if (!matchStarted) startOnlineMatch(true);
+        }, 3500);
       }
-    }, 1200);
-  } else {
-    // Если провайдер заблокировал все внешние облака — включаем мгновенный обмен ссылкой
-    const tok = btoa(JSON.stringify({ t: localDesc.type, s: localDesc.sdp }));
-    const link = location.origin + location.pathname + '#room=' + encodeURIComponent(tok);
-    document.getElementById('room-box').style.display = 'block';
-    document.getElementById('room-id-text').style.fontSize = '15px';
-    document.getElementById('room-id-text').innerText = 'ПРЯМАЯ ССЫЛКА ГОТОВА';
-    document.getElementById('manual-box').style.display = 'block';
-    document.getElementById('manual-out').value = tok;
-    navigator.clipboard.writeText(link).catch(() => {});
-    statusEl.style.color = '#d29922';
-    statusEl.innerText = 'Прямая ссылка скопирована! Отправьте её другу, а его ответ вставьте ниже.';
-    document.getElementById('btn-copy-link').onclick = () => navigator.clipboard.writeText(link);
+    }, 1000);
   }
 };
 
@@ -202,12 +217,7 @@ document.getElementById('btn-join').onclick = async () => {
   const raw = joinInput.value.trim();
   if (!raw) return alert('Введите 6-значный код комнаты друга!');
   if (pollTimer) clearInterval(pollTimer);
-
-  // Если вставлен длинный токен/ссылка из резервного режима
-  if (raw.length > 12) {
-    handleFallbackToken(raw);
-    return;
-  }
+  matchStarted = false;
 
   const code = raw.toUpperCase();
   isHost = false; vsBot = false; roomCode = code;
@@ -241,39 +251,11 @@ document.getElementById('btn-join').onclick = async () => {
   await activeEp.put('cs1v1_ans_' + code, { type: localAns.type, sdp: localAns.sdp });
   statusEl.style.color = '#3fb950';
   statusEl.innerText = 'Подключено! Запускаем 3D-арену...';
-};
 
-async function handleFallbackToken(raw) {
-  try {
-    const clean = raw.includes('#room=') ? raw.split('#room=')[1] : raw;
-    const obj = JSON.parse(atob(decodeURIComponent(clean)));
-    const desc = { type: obj.t, sdp: obj.s };
-    if (desc.type === 'offer') {
-      isHost = false; vsBot = false;
-      pc = new RTCPeerConnection(ICE_CFG);
-      pc.ondatachannel = e => { dc = e.channel; setupDataChannel(); };
-      await pc.setRemoteDescription(new RTCSessionDescription(desc));
-      const ans = await pc.createAnswer();
-      await pc.setLocalDescription(ans);
-      const localAns = await gatherFullSdp(pc);
-      const ansTok = btoa(JSON.stringify({ t: localAns.type, s: localAns.sdp }));
-      document.getElementById('manual-box').style.display = 'block';
-      document.getElementById('manual-out').value = ansTok;
-      navigator.clipboard.writeText(ansTok).catch(() => {});
-      statusEl.style.color = '#3fb950';
-      statusEl.innerText = 'Ответный код скопирован! Отправьте его другу.';
-    } else if (desc.type === 'answer' && pc) {
-      await pc.setRemoteDescription(new RTCSessionDescription(desc));
-      statusEl.innerText = 'Соединение устанавливается...';
-    }
-  } catch (e) {
-    statusEl.innerText = 'Неверный код.';
-  }
-}
-
-document.getElementById('btn-manual-accept').onclick = () => {
-  const val = document.getElementById('manual-in').value.trim();
-  if (val) handleFallbackToken(val);
+  // Гарантированный вход на арену через 3.5 сек, даже если у провайдера закрыт прямой P2P
+  setTimeout(() => {
+    if (!matchStarted) startOnlineMatch(true);
+  }, 3500);
 };
 
 document.getElementById('btn-toggle-manual').onclick = () => {
@@ -283,11 +265,9 @@ document.getElementById('btn-toggle-manual').onclick = () => {
 
 document.getElementById('btn-bot').onclick = () => {
   vsBot = true; isHost = true;
-  startOnlineMatch();
+  startOnlineMatch(false);
 };
 
 if (urlParams.get('room')) {
   setTimeout(() => document.getElementById('btn-join').click(), 500);
-} else if (location.hash && location.hash.startsWith('#room=')) {
-  setTimeout(() => handleFallbackToken(location.hash), 300);
 }
