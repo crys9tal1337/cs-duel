@@ -15,12 +15,23 @@ if (typeof THREE === 'undefined' || !THREE.WebGLRenderer) {
 let pc = null, dc = null;
 var isHost = false, vsBot = false, myScore = 0, enemyScore = 0, roomCode = '';
 
-// Обязательно указываем STUN-серверы для соединения через интернет между разными сетями
+// Рабочие STUN-серверы с точными портами + бесплатный TURN для обхода строгого NAT
 const ICE_CFG = {
   iceServers: [
     { urls: 'stun:google.com' },
     { urls: 'stun:google.com' },
-    { urls: 'stun:cloudflare.com' }
+    { urls: 'stun:google.com' },
+    { urls: 'stun:cloudflare.com' },
+    {
+      urls: 'turn:openrelay.metered.ca:80',
+      username: 'openrelayproject',
+      credential: 'openrelayproject'
+    },
+    {
+      urls: 'turn:openrelay.metered.ca:443',
+      username: 'openrelayproject',
+      credential: 'openrelayproject'
+    }
   ]
 };
 
@@ -54,7 +65,7 @@ async function gatherFullSdp(peerConn) {
     };
     const onState = () => { if (peerConn.iceGatheringState === 'complete') done(); };
     peerConn.addEventListener('icegatheringstatechange', onState);
-    setTimeout(done, 1800);
+    setTimeout(done, 2500);
   });
 }
 
@@ -73,7 +84,7 @@ document.getElementById('btn-create').onclick = async () => {
   isHost = true; vsBot = false;
 
   statusEl.style.color = '#d29922';
-  statusEl.innerText = 'Сбор сетевых адресов (1.5 сек)...';
+  statusEl.innerText = 'Сбор сетевых адресов (2 сек)...';
 
   if (pc) { try { pc.close(); } catch (e) {} }
   pc = new RTCPeerConnection(ICE_CFG);
@@ -141,14 +152,6 @@ async function processToken(raw) {
       await pc.setRemoteDescription(new RTCSessionDescription(desc));
       statusEl.style.color = '#d29922';
       statusEl.innerText = 'Установка прямого соединения...';
-
-      // Если провайдеры обоих игроков блокируют прямой P2P (симметричный NAT)
-      setTimeout(() => {
-        if (!dc || dc.readyState !== 'open') {
-          statusEl.style.color = '#f85149';
-          statusEl.innerText = 'Прямое P2P-соединение заблокировано NAT провайдера. Попробуйте с VPN или через мобильный интернет/раздачу Wi-Fi!';
-        }
-      }, 6000);
     }
   } catch (e) {
     statusEl.style.color = '#f85149';
