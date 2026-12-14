@@ -15,18 +15,14 @@ if (typeof THREE === 'undefined' || !THREE.WebGLRenderer) {
 const urlParams = new URLSearchParams(window.location.search);
 if (urlParams.get('room')) joinInput.value = urlParams.get('room').toUpperCase();
 
-let pollTimer = null, pc = null, dc = null;
+let peer = null, conn = null, pc = null, dc = null;
 var isHost = false, vsBot = false, myScore = 0, enemyScore = 0, roomCode = '';
-const seenIds = new Set();
 
-const NTFY_BASE = 'https://ntfy.sh';
 const ICE_CFG = {
   iceServers: [
     { urls: 'stun:google.com' },
     { urls: 'stun:google.com' },
-    { urls: 'stun:google.com' },
-    { urls: 'stun:cloudflare.com' },
-    { urls: 'stun:nextcloud.com' }
+    { urls: 'stun:cloudflare.com' }
   ]
 };
 
@@ -37,86 +33,56 @@ function genRoomCode() {
   return r;
 }
 
-async function postSignal(topic, payload) {
-  const res = await fetch(NTFY_BASE + topic, {
-    method: 'POST',
-    body: JSON.stringify(payload)
+function startOnlineMatch() {
+  document.getElementById('ui-overlay').style.display = 'none';
+  document.getElementById('hud').style.display = 'block';
+  init3D();
+  if (isHost && typeof startNewRound === 'function') startNewRound();
+}
+
+function setupPeerConnection(c) {
+  conn = c;
+  conn.on('open', () => {
+    startOnlineMatch();
   });
-  if (!res.ok) throw new Error('HTTP ' + res.status);
+  conn.on('data', data => {
+    const parsed = typeof data === 'string' ? JSON.parse(data) : data;
+    if (typeof handleNetworkData === 'function') handleNetworkData(parsed);
+  });
+  conn.on('close', () => alert('Соперник отключился от матча.'));
+  conn.on('error', () => {
+    statusEl.style.color = '#f85149';
+    statusEl.innerText = 'Ошибка связи. Попробуйте «Прямое подключение кодом» ниже!';
+    document.getElementById('manual-box').style.display = 'block';
+  });
 }
 
-function startPolling(topic, onMsg, onErr) {
-  if (pollTimer) clearInterval(pollTimer);
-  seenIds.clear();
-  let failCount = 0;
+// Переопределяем отправку пакетов для работы и через PeerJS, и через ручной WebRTC
+window.sendNet = function(data) {
+  if (conn && conn.open) {
+    try { conn.send(data); } catch (e) {}
+  } else if (dc && dc.readyState === 'open') {
+    try { dc.send(JSON.stringify(data)); } catch (e) {}
+  }
+};
 
-  const check = async () => {
-    try {
-      const res = await fetch(NTFY_BASE + topic + '/json?poll=1&since=30s');
-      if (!res.ok) throw new Error('Poll err');
-      failCount = 0;
-      const text = await res.text();
-      const lines = text.trim().split('\n');
-      for (const line of lines) {
-        if (!line) continue;
-        try {
-          const w = JSON.parse(line);
-          if (w.id && seenIds.has(w.id)) continue;
-          if (w.id) seenIds.add(w.id);
-          if (w.event === 'message' && w.message) {
-            onMsg(JSON.parse(w.message));
-          }
-        } catch (e) {}
-      }
-    } catch (e) {
-      failCount++;
-      if (failCount >= 3 && onErr) {
-        clearInterval(pollTimer);
-        onErr();
-      }
-    }
-  };
+document.getElementById('btn-create').onclick = () => {
+  if (typeof Peer === 'undefined') {
+    statusEl.style.color = '#f85149';
+    statusEl.innerText = 'Библиотека PeerJS не загрузилась. Используйте «Прямое подключение кодом»!';
+    document.getElementById('manual-box').style.display = 'block';
+    return;
+  }
 
-  check();
-  pollTimer = setInterval(check, 1200);
-}
-
-function createPeerConnection(topic) {
-  if (pc) { try { pc.close(); } catch (e) {} }
-  pc = new RTCPeerConnection(ICE_CFG);
-  pc.onicecandidate = e => {
-    if (e.candidate && topic) {
-      postSignal(topic, { sender: isHost ? 'host' : 'guest', type: 'ice', candidate: e.candidate }).catch(() => {});
-    }
-  };
-  pc.ondatachannel = e => {
-    dc = e.channel;
-    setupDataChannel();
-  };
-}
-
-function setupDataChannel() {
-  dc.onopen = () => {
-    if (pollTimer) clearInterval(pollTimer);
-    document.getElementById('ui-overlay').style.display = 'none';
-    document.getElementById('hud').style.display = 'block';
-    init3D();
-    if (isHost && typeof startNewRound === 'function') startNewRound();
-  };
-  dc.onmessage = e => {
-    if (typeof handleNetworkData === 'function') handleNetworkData(JSON.parse(e.data));
-  };
-  dc.onclose = () => alert('Соперник отключился от матча.');
-}
-
-document.getElementById('btn-create').onclick = async () => {
   isHost = true; vsBot = false; roomCode = genRoomCode();
-  const topic = 'cs1v1_duel_v2_' + roomCode;
+  const peerId = 'cs1v1-lego-' + roomCode;
   statusEl.style.color = '#d29922';
-  statusEl.innerText = 'Создание комнаты...';
+  statusEl.innerText = 'Регистрация комнаты в сети...';
 
-  try {
-    await postSignal(topic, { sender: 'host', type: 'room_open' });
+  if (peer) { try { peer.destroy(); } catch (e) {} }
+  peer = new Peer(peerId, { config: ICE_CFG });
+
+  peer.on('open', () => {
     document.getElementById('room-box').style.display = 'block';
     document.getElementById('room-id-text').innerText = roomCode;
     statusEl.style.color = '#3fb950';
@@ -126,68 +92,57 @@ document.getElementById('btn-create').onclick = async () => {
       navigator.clipboard.writeText(location.origin + location.pathname + '?room=' + roomCode);
       statusEl.innerText = 'Ссылка скопирована! Ждём входа друга...';
     };
+  });
 
-    startPolling(topic, async msg => {
-      if (msg.sender === 'host') return;
-      if (msg.type === 'hello') {
-        statusEl.style.color = '#d29922';
-        statusEl.innerText = 'Друг найден! Устанавливаем P2P-канал...';
-        createPeerConnection(topic);
-        dc = pc.createDataChannel('game', { ordered: false, maxRetransmits: 0 });
-        setupDataChannel();
-        const offer = await pc.createOffer();
-        await pc.setLocalDescription(offer);
-        await postSignal(topic, { sender: 'host', type: 'offer', sdp: offer });
-      } else if (msg.type === 'answer' && pc && !pc.currentRemoteDescription) {
-        await pc.setRemoteDescription(new RTCSessionDescription(msg.sdp));
-      } else if (msg.type === 'ice' && pc) {
-        await pc.addIceCandidate(new RTCIceCandidate(msg.candidate)).catch(() => {});
-      }
-    }, () => {
-      statusEl.style.color = '#f85149';
-      statusEl.innerText = 'Облако недоступно. Используйте «Прямое подключение кодом» ниже!';
-      document.getElementById('manual-box').style.display = 'block';
-    });
-  } catch (e) {
+  peer.on('connection', c => {
+    statusEl.style.color = '#d29922';
+    statusEl.innerText = 'Друг подключается...';
+    setupPeerConnection(c);
+  });
+
+  peer.on('error', err => {
     statusEl.style.color = '#f85149';
-    statusEl.innerText = 'Сервер заблокирован провайдером. Используйте «Прямое подключение кодом»!';
+    statusEl.innerText = 'Ошибка сети (' + err.type + '). Используйте «Прямое подключение кодом» ниже!';
     document.getElementById('manual-box').style.display = 'block';
-  }
+  });
 };
 
-document.getElementById('btn-join').onclick = async () => {
+document.getElementById('btn-join').onclick = () => {
   const code = joinInput.value.trim().toUpperCase();
   if (!code) return alert('Введите 6-значный код комнаты друга!');
-  isHost = false; vsBot = false; roomCode = code;
-  const topic = 'cs1v1_duel_v2_' + code;
-  statusEl.style.color = '#d29922';
-  statusEl.innerText = 'Подключение к комнате ' + code + '...';
-
-  try {
-    await postSignal(topic, { sender: 'guest', type: 'hello' });
-    startPolling(topic, async msg => {
-      if (msg.sender === 'guest') return;
-      if (msg.type === 'offer' && !pc) {
-        statusEl.innerText = 'Комната найдена! Соединяемся...';
-        createPeerConnection(topic);
-        await pc.setRemoteDescription(new RTCSessionDescription(msg.sdp));
-        const answer = await pc.createAnswer();
-        await pc.setLocalDescription(answer);
-        await postSignal(topic, { sender: 'guest', type: 'answer', sdp: answer });
-      } else if (msg.type === 'ice' && pc) {
-        await pc.addIceCandidate(new RTCIceCandidate(msg.candidate)).catch(() => {});
-      }
-    }, () => {
-      statusEl.style.color = '#f85149';
-      statusEl.innerText = 'Облако недоступно. Используйте «Прямое подключение кодом» ниже!';
-      document.getElementById('manual-box').style.display = 'block';
-    });
-  } catch (e) {
-    statusEl.style.color = '#f85149';
-    statusEl.innerText = 'Сервер недоступен. Используйте «Прямое подключение кодом» ниже!';
+  if (typeof Peer === 'undefined') {
     document.getElementById('manual-box').style.display = 'block';
+    return;
   }
+
+  isHost = false; vsBot = false; roomCode = code;
+  const targetId = 'cs1v1-lego-' + code;
+  statusEl.style.color = '#d29922';
+  statusEl.innerText = 'Поиск комнаты ' + code + '...';
+
+  if (peer) { try { peer.destroy(); } catch (e) {} }
+  peer = new Peer({ config: ICE_CFG });
+
+  peer.on('open', () => {
+    const c = peer.connect(targetId, { reliable: false });
+    setupPeerConnection(c);
+  });
+
+  peer.on('error', err => {
+    statusEl.style.color = '#f85149';
+    statusEl.innerText = 'Не удалось найти комнату (' + err.type + '). Проверьте код или используйте «Прямое подключение»!';
+    document.getElementById('manual-box').style.display = 'block';
+  });
 };
+
+// Резервное ручное P2P-соединение (работает вообще без серверов)
+function setupManualDataChannel() {
+  dc.onopen = () => startOnlineMatch();
+  dc.onmessage = e => {
+    if (typeof handleNetworkData === 'function') handleNetworkData(JSON.parse(e.data));
+  };
+  dc.onclose = () => alert('Соперник отключился от матча.');
+}
 
 document.getElementById('btn-toggle-manual').onclick = () => {
   const b = document.getElementById('manual-box');
@@ -207,7 +162,7 @@ document.getElementById('btn-manual-host').onclick = async () => {
     }
   };
   dc = pc.createDataChannel('game', { ordered: false, maxRetransmits: 0 });
-  setupDataChannel();
+  setupManualDataChannel();
   const offer = await pc.createOffer();
   await pc.setLocalDescription(offer);
 };
@@ -221,7 +176,7 @@ document.getElementById('btn-manual-accept').onclick = async () => {
       isHost = false; vsBot = false;
       statusEl.innerText = 'Создание ответного ключа...';
       pc = new RTCPeerConnection(ICE_CFG);
-      pc.ondatachannel = e => { dc = e.channel; setupDataChannel(); };
+      pc.ondatachannel = e => { dc = e.channel; setupManualDataChannel(); };
       pc.onicecandidate = e => {
         if (!e.candidate) {
           document.getElementById('manual-out').value = btoa(JSON.stringify(pc.localDescription));
@@ -243,8 +198,5 @@ document.getElementById('btn-manual-accept').onclick = async () => {
 
 document.getElementById('btn-bot').onclick = () => {
   vsBot = true; isHost = true;
-  document.getElementById('ui-overlay').style.display = 'none';
-  document.getElementById('hud').style.display = 'block';
-  init3D();
-  if (typeof startNewRound === 'function') startNewRound();
+  startOnlineMatch();
 };
