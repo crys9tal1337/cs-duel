@@ -42,17 +42,13 @@
     else { playNoise(0.32, 1200, 0.55); playTone(190, 42, 0.25, 0.5, 'sawtooth'); }
   };
 
-  let savedParts = [];
   window.restoreEnemyBody = function() {
-    if (savedParts.length === 0) return;
-    for (const s of savedParts) {
-      s.mesh.position.copy(s.pos);
-      s.mesh.rotation.copy(s.rot);
+    if (typeof enemyMesh !== 'undefined' && enemyMesh) {
+      enemyMesh.visible = true;
     }
-    savedParts = [];
   };
 
-  window.explodeBody = function(pos, scatterEnemy) {
+  window.explodeBody = function(pos, hideEnemy) {
     if (typeof scene === 'undefined' || !scene || !pos) return;
     playNoise(1.0, 480, 0.95);
     playTone(120, 18, 0.9, 0.9, 'sawtooth');
@@ -66,11 +62,16 @@
     scene.add(wave);
 
     const flying = [];
-    if (scatterEnemy && typeof enemyMesh !== 'undefined' && enemyMesh && savedParts.length === 0) {
+    if (hideEnemy && typeof enemyMesh !== 'undefined' && enemyMesh) {
+      enemyMesh.visible = false;
+      enemyMesh.updateMatrixWorld(true);
       enemyMesh.children.forEach(part => {
-        savedParts.push({ mesh: part, pos: part.position.clone(), rot: part.rotation.clone() });
+        const clone = part.clone();
+        part.getWorldPosition(clone.position);
+        part.getWorldQuaternion(clone.quaternion);
+        scene.add(clone);
         flying.push({
-          mesh: part,
+          mesh: clone,
           vx: (Math.random() - 0.5) * 14,
           vy: Math.random() * 9 + 4,
           vz: (Math.random() - 0.5) * 14
@@ -111,6 +112,7 @@
       }
       if (t >= 1.15) {
         scene.remove(wave);
+        for (const f of flying) scene.remove(f.mesh);
         for (const g of gibs) scene.remove(g.mesh);
         clearInterval(iv);
       }
