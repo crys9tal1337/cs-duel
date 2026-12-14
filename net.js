@@ -12,29 +12,10 @@ if (typeof THREE === 'undefined' || !THREE.WebGLRenderer) {
   statusEl.innerText = '3D-движок готов! Нажмите «Создать комнату».';
 }
 
-const urlParams = new URLSearchParams(window.location.search);
-if (urlParams.get('room')) joinInput.value = urlParams.get('room').toUpperCase();
-
 let pollTimer = null, pc = null, dc = null;
 var isHost = false, vsBot = false, myScore = 0, enemyScore = 0, roomCode = '';
 
-const ICE_CFG = {
-  iceServers: [
-    { urls: 'stun:google.com' },
-    { urls: 'stun:google.com' }
-  ]
-};
-
-// Используем открытый CORS-совместимый REST-сервис keyvalue.immanuel.co (не требует ключей и работает по HTTPS 443)
-const KV_API = 'https://immanuel.co';
-const APP_KEY = 'cs1v1perm2026';
-
-function genRoomCode() {
-  const c = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-  let r = '';
-  for (let i = 0; i < 6; i++) r += c[Math.floor(Math.random() * c.length)];
-  return r;
-}
+const ICE_CFG = { iceServers: [] };
 
 function startOnlineMatch() {
   if (pollTimer) clearInterval(pollTimer);
@@ -67,158 +48,116 @@ async function gatherFastSdp(peerConn) {
     };
     const onState = () => { if (peerConn.iceGatheringState === 'complete') done(); };
     peerConn.addEventListener('icegatheringstatechange', onState);
-    setTimeout(done, 1000);
+    setTimeout(done, 700);
   });
 }
 
-async function kvWrite(key, obj) {
-  const encoded = encodeURIComponent(btoa(JSON.stringify(obj)));
-  const res = await fetch(`${KV_API}UpdateValue/${APP_KEY}/${key}/${encoded}`, { method: 'POST' });
-  if (!res.ok) throw new Error('KV Write Error');
+function packToken(desc) {
+  return btoa(JSON.stringify({ t: desc.type, s: desc.sdp }));
 }
 
-async function kvRead(key) {
-  const res = await fetch(`${KV_API}GetValue/${APP_KEY}/${key}?t=${Date.now()}`);
-  if (!res.ok) return null;
-  const raw = await res.json();
-  if (!raw || raw === 'null' || raw === '') return null;
-  try {
-    return JSON.parse(atob(decodeURIComponent(raw)));
-  } catch (e) {
-    return null;
-  }
+function unpackToken(raw) {
+  const clean = raw.includes('#room=') ? raw.split('#room=')[1] : raw.trim();
+  const obj = JSON.parse(atob(decodeURIComponent(clean)));
+  return { type: obj.t, sdp: obj.s };
 }
 
-// 1. Создание комнаты по 6-значному коду
+// 1. Создание комнаты (работает мгновенно, без серверов и блокировок)
 document.getElementById('btn-create').onclick = async () => {
   if (pollTimer) clearInterval(pollTimer);
-  isHost = true; vsBot = false; roomCode = genRoomCode();
-
-  statusEl.style.color = '#d29922';
-  statusEl.innerText = 'Создание комнаты ' + roomCode + '...';
-
-  try {
-    if (pc) { try { pc.close(); } catch (e) {} }
-    pc = new RTCPeerConnection(ICE_CFG);
-    dc = pc.createDataChannel('game', { ordered: false, maxRetransmits: 0 });
-    setupDataChannel();
-
-    const offer = await pc.createOffer();
-    await pc.setLocalDescription(offer);
-    const localDesc = await gatherFastSdp(pc);
-
-    await kvWrite('OFFER_' + roomCode, { type: localDesc.type, sdp: localDesc.sdp });
-
-    document.getElementById('room-box').style.display = 'block';
-    document.getElementById('room-id-text').style.fontSize = '24px';
-    document.getElementById('room-id-text').innerText = roomCode;
-    statusEl.style.color = '#3fb950';
-    statusEl.innerText = 'Комната ' + roomCode + ' создана! Отправьте код или ссылку другу.';
-
-    document.getElementById('btn-copy-link').onclick = () => {
-      navigator.clipboard.writeText(location.origin + location.pathname + '?room=' + roomCode);
-      statusEl.innerText = 'Ссылка скопирована! Ждём входа друга...';
-    };
-
-    pollTimer = setInterval(async () => {
-      try {
-        const ans = await kvRead('ANS_' + roomCode);
-        if (ans && ans.sdp && !pc.currentRemoteDescription) {
-          clearInterval(pollTimer);
-          statusEl.style.color = '#d29922';
-          statusEl.innerText = 'Друг зашёл! Входим в матч...';
-          await pc.setRemoteDescription(new RTCSessionDescription(ans));
-        }
-      } catch (e) {}
-    }, 1200);
-  } catch (e) {
-    statusEl.style.color = '#f85149';
-    statusEl.innerText = 'Облако недоступно. Используйте «Прямое подключение кодом» ниже!';
-    document.getElementById('manual-box').style.display = 'block';
-  }
-};
-
-// 2. Подключение друга по 6-значному коду
-document.getElementById('btn-join').onclick = async () => {
-  const code = joinInput.value.trim().toUpperCase();
-  if (!code) return alert('Введите 6-значный код комнаты друга!');
-  if (pollTimer) clearInterval(pollTimer);
-
-  isHost = false; vsBot = false; roomCode = code;
-  statusEl.style.color = '#d29922';
-  statusEl.innerText = 'Поиск комнаты ' + code + '...';
-
-  try {
-    const offer = await kvRead('OFFER_' + code);
-    if (!offer || !offer.sdp) {
-      statusEl.style.color = '#f85149';
-      statusEl.innerText = 'Комната ' + code + ' не найдена! Проверьте код.';
-      return;
-    }
-
-    statusEl.innerText = 'Комната найдена! Подключаемся...';
-    if (pc) { try { pc.close(); } catch (e) {} }
-    pc = new RTCPeerConnection(ICE_CFG);
-    pc.ondatachannel = e => { dc = e.channel; setupDataChannel(); };
-
-    await pc.setRemoteDescription(new RTCSessionDescription(offer));
-    const answer = await pc.createAnswer();
-    await pc.setLocalDescription(answer);
-    const localAns = await gatherFastSdp(pc);
-
-    await kvWrite('ANS_' + code, { type: localAns.type, sdp: localAns.sdp });
-
-    statusEl.style.color = '#3fb950';
-    statusEl.innerText = 'Подключено! Запускаем 3D-арену...';
-  } catch (e) {
-    statusEl.style.color = '#f85149';
-    statusEl.innerText = 'Не удалось подключиться. Попробуйте ещё раз.';
-  }
-};
-
-// Резервный ручной режим
-document.getElementById('btn-toggle-manual').onclick = () => {
-  const b = document.getElementById('manual-box');
-  b.style.display = b.style.display === 'none' ? 'block' : 'none';
-};
-
-document.getElementById('btn-manual-host').onclick = async () => {
   isHost = true; vsBot = false;
+
+  statusEl.style.color = '#d29922';
+  statusEl.innerText = 'Создаём комнату...';
+
+  if (pc) { try { pc.close(); } catch (e) {} }
   pc = new RTCPeerConnection(ICE_CFG);
   dc = pc.createDataChannel('game', { ordered: false, maxRetransmits: 0 });
   setupDataChannel();
-  const off = await pc.createOffer();
-  await pc.setLocalDescription(off);
+
+  const offer = await pc.createOffer();
+  await pc.setLocalDescription(offer);
   const localDesc = await gatherFastSdp(pc);
-  const tok = btoa(JSON.stringify(localDesc));
-  document.getElementById('manual-out').value = tok;
-  navigator.clipboard.writeText(tok).catch(() => {});
-  statusEl.innerText = 'Ключ скопирован! Отправьте его другу.';
+
+  const token = packToken(localDesc);
+  const inviteUrl = location.origin + location.pathname + '#room=' + encodeURIComponent(token);
+
+  document.getElementById('room-box').style.display = 'block';
+  document.getElementById('room-id-text').style.fontSize = '15px';
+  document.getElementById('room-id-text').innerText = 'КОМНАТА СОЗДАНА!';
+  document.getElementById('manual-box').style.display = 'block';
+  document.getElementById('manual-out').value = token;
+
+  navigator.clipboard.writeText(inviteUrl).catch(() => {});
+  statusEl.style.color = '#3fb950';
+  statusEl.innerText = 'Ссылка скопирована! Отправьте её другу, а его код вставьте ниже.';
+
+  document.getElementById('btn-copy-link').onclick = () => {
+    navigator.clipboard.writeText(inviteUrl);
+    statusEl.innerText = 'Ссылка-приглашение скопирована в буфер!';
+  };
 };
 
-document.getElementById('btn-manual-accept').onclick = async () => {
-  const raw = document.getElementById('manual-in').value.trim();
-  if (!raw) return alert('Вставьте ключ от друга!');
+// 2. Вход в комнату по ссылке или коду друга
+async function processToken(raw) {
   try {
-    const desc = JSON.parse(atob(raw));
+    const desc = unpackToken(raw);
     if (desc.type === 'offer') {
       isHost = false; vsBot = false;
+      statusEl.style.color = '#d29922';
+      statusEl.innerText = 'Подключаемся к комнате друга...';
+
+      if (pc) { try { pc.close(); } catch (e) {} }
       pc = new RTCPeerConnection(ICE_CFG);
       pc.ondatachannel = e => { dc = e.channel; setupDataChannel(); };
-      await pc.setRemoteDescription(desc);
-      const ans = await pc.createAnswer();
-      await pc.setLocalDescription(ans);
+
+      await pc.setRemoteDescription(new RTCSessionDescription(desc));
+      const answer = await pc.createAnswer();
+      await pc.setLocalDescription(answer);
       const localAns = await gatherFastSdp(pc);
-      const ansTok = btoa(JSON.stringify(localAns));
-      document.getElementById('manual-out').value = ansTok;
-      navigator.clipboard.writeText(ansTok).catch(() => {});
-      statusEl.innerText = 'Ответный ключ скопирован! Отправьте Хосту.';
+
+      const ansToken = packToken(localAns);
+      document.getElementById('room-box').style.display = 'block';
+      document.getElementById('room-id-text').style.fontSize = '15px';
+      document.getElementById('room-id-text').innerText = 'ОТВЕТНЫЙ КОД ГОТОВ!';
+      document.getElementById('manual-box').style.display = 'block';
+      document.getElementById('manual-out').value = ansToken;
+
+      navigator.clipboard.writeText(ansToken).catch(() => {});
+      statusEl.style.color = '#3fb950';
+      statusEl.innerText = 'Ответный код скопирован! Отправьте его другу в чат.';
+
+      document.getElementById('btn-copy-link').innerText = 'Скопировать ответный код';
+      document.getElementById('btn-copy-link').onclick = () => {
+        navigator.clipboard.writeText(ansToken);
+        statusEl.innerText = 'Ответный код скопирован!';
+      };
     } else if (desc.type === 'answer' && pc) {
-      await pc.setRemoteDescription(desc);
+      await pc.setRemoteDescription(new RTCSessionDescription(desc));
+      statusEl.style.color = '#3fb950';
+      statusEl.innerText = 'Друг принят! Запускаем 3D-арену...';
     }
   } catch (e) {
-    alert('Неверный ключ.');
+    statusEl.style.color = '#f85149';
+    statusEl.innerText = 'Ошибка: вставьте ссылку или код полностью.';
   }
+}
+
+document.getElementById('btn-join').onclick = () => {
+  const val = joinInput.value.trim();
+  if (!val) return alert('Вставьте ссылку или код от друга!');
+  processToken(val);
+};
+
+document.getElementById('btn-manual-accept').onclick = () => {
+  const val = document.getElementById('manual-in').value.trim();
+  if (!val) return alert('Вставьте ответный код от друга!');
+  processToken(val);
+};
+
+document.getElementById('btn-toggle-manual').onclick = () => {
+  const b = document.getElementById('manual-box');
+  b.style.display = b.style.display === 'none' ? 'block' : 'none';
 };
 
 document.getElementById('btn-bot').onclick = () => {
@@ -226,6 +165,7 @@ document.getElementById('btn-bot').onclick = () => {
   startOnlineMatch();
 };
 
-if (urlParams.get('room')) {
-  setTimeout(() => document.getElementById('btn-join').click(), 500);
+// Если друг перешёл по ссылке #room=... — автоматический вход срабатывает сам
+if (location.hash && location.hash.startsWith('#room=')) {
+  setTimeout(() => processToken(location.hash), 300);
 }
