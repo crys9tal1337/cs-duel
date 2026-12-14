@@ -19,11 +19,15 @@ let pollTimer = null, relayTimer = null, pc = null, dc = null;
 var isHost = false, vsBot = false, myScore = 0, enemyScore = 0, roomCode = '';
 let matchStarted = false, useHttpRelay = false;
 
+const PROTO = 'https:' + String.fromCharCode(47, 47);
+const TDB_BASE = PROTO + 'textdb.dev/api/data/';
+const NTFY_BASE = PROTO + 'ntfy.sh/';
+
 const ICE_CFG = {
   iceServers: [
-    { urls: 'stun:stun.l.google.' + 'com:19302' },
-    { urls: 'stun:stun1.l.google.' + 'com:19302' },
-    { urls: 'stun:stun.cloudflare.' + 'com:3478' }
+    { urls: 'stun:google.com' },
+    { urls: 'stun:google.com' },
+    { urls: 'stun:cloudflare.com' }
   ]
 };
 
@@ -50,21 +54,34 @@ function startOnlineMatch(viaRelay) {
   }
 }
 
-// Очередь пакетов для облачного канала (сохраняет и координаты, и выстрелы/раунды)
-let latestState = null;
 let eventQueue = [];
 let sendingRelay = false;
 let lastProcessedEventId = 0;
+
+function getMyCurrentState() {
+  if (typeof playerPos === 'undefined' || !playerPos) return null;
+  const crouching = typeof keys !== 'undefined' && (keys['ControlLeft'] || keys['KeyC'] || keys['ShiftLeft']);
+  const eyeY = crouching ? 1.05 : 1.7;
+  return {
+    type: 'state',
+    x: Number(playerPos.x.toFixed(3)),
+    y: Number((playerPos.y - eyeY).toFixed(3)),
+    z: Number(playerPos.z.toFixed(3)),
+    yaw: Number((typeof yaw !== 'undefined' ? yaw : 0).toFixed(3)),
+    crouch: Boolean(crouching)
+  };
+}
 
 function startHttpRelayLoop() {
   const myTag = isHost ? 'h' : 'g';
   const enTag = isHost ? 'g' : 'h';
 
   relayTimer = setInterval(async () => {
-    if ((latestState || eventQueue.length > 0) && !sendingRelay) {
+    const st = getMyCurrentState();
+    if ((st || eventQueue.length > 0) && !sendingRelay) {
       sendingRelay = true;
       const bundle = {
-        st: latestState,
+        st: st,
         ev: eventQueue.splice(0, eventQueue.length),
         ts: Date.now()
       };
@@ -89,13 +106,9 @@ function startHttpRelayLoop() {
 window.sendNet = function(data) {
   if (dc && dc.readyState === 'open') {
     try { dc.send(JSON.stringify(data)); } catch (e) {}
-  } else if (useHttpRelay) {
-    if (data.type === 'state') {
-      latestState = data;
-    } else {
-      data._eid = Date.now() + Math.random();
-      eventQueue.push(data);
-    }
+  } else if (useHttpRelay && data && data.type !== 'state') {
+    data._eid = Date.now() + Math.random();
+    eventQueue.push(data);
   }
 };
 
@@ -121,9 +134,6 @@ async function gatherFullSdp(peerConn) {
     setTimeout(done, 1500);
   });
 }
-
-const TDB_BASE = 'https://' + 'textdb.dev/api/data/';
-const NTFY_BASE = 'https://' + 'ntfy.sh/';
 
 const ENDPOINTS = [
   {
