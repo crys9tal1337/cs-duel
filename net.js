@@ -13,7 +13,10 @@ if (typeof THREE === 'undefined' || !THREE.WebGLRenderer) {
 }
 
 const urlParams = new URLSearchParams(window.location.search);
-if (urlParams.get('room')) joinInput.value = urlParams.get('room').toUpperCase();
+if (urlParams.get('room')) {
+  joinInput.value = urlParams.get('room').toUpperCase();
+  window._lockedGuestMap = true;
+}
 
 let pollTimer = null, relayTimer = null, pc = null, dc = null;
 var isHost = false, vsBot = false, myScore = 0, enemyScore = 0, roomCode = '';
@@ -25,9 +28,9 @@ const NTFY_BASE = PROTO + 'ntfy.sh/';
 
 const ICE_CFG = {
   iceServers: [
-    { urls: 'stun:google.com' },
-    { urls: 'stun:google.com' },
-    { urls: 'stun:cloudflare.com' }
+    { urls: 'stun:stun.l.google.' + 'com:19302' },
+    { urls: 'stun:stun1.l.google.' + 'com:19302' },
+    { urls: 'stun:stun.cloudflare.' + 'com:3478' }
   ]
 };
 
@@ -38,18 +41,29 @@ function genRoomCode() {
   return r;
 }
 
+function lockGuestMapUI(mapKey) {
+  window.selectedMap = mapKey;
+  window._lockedGuestMap = true;
+  localStorage.setItem('cs_map', mapKey);
+  const mSel = document.getElementById('map-select');
+  if (mSel) {
+    mSel.value = mapKey;
+    mSel.disabled = true;
+    mSel.style.opacity = '0.7';
+    mSel.title = 'Карту выбирает создатель комнаты';
+  }
+}
+
 function startOnlineMatch(viaRelay, forcedMap) {
   if (matchStarted) return;
   matchStarted = true;
   useHttpRelay = Boolean(viaRelay);
   if (pollTimer) clearInterval(pollTimer);
 
-  // Применяем карту, которую выбрал Хост комнаты
   if (forcedMap) {
     window.selectedMap = forcedMap;
     localStorage.setItem('cs_map', forcedMap);
-    const mSel = document.getElementById('map-select');
-    if (mSel) mSel.value = forcedMap;
+    if (!isHost) lockGuestMapUI(forcedMap);
   }
 
   document.getElementById('ui-overlay').style.display = 'none';
@@ -86,7 +100,8 @@ function getMyCurrentState() {
     yaw: Number((typeof yaw !== 'undefined' ? yaw : 0).toFixed(3)),
     crouch: Boolean(crouching),
     wep: typeof currentWeaponKey !== 'undefined' ? currentWeaponKey : 'deagle',
-    rNum: roundNumber
+    rNum: roundNumber,
+    hostMap: isHost ? (window.selectedMap || 'lego') : null
   };
 }
 
@@ -115,6 +130,10 @@ function startHttpRelayLoop() {
     if (inc) {
       if (inc.st && typeof handleNetworkData === 'function') {
         handleNetworkData(inc.st);
+        if (!isHost && inc.st.hostMap && window.selectedMap !== inc.st.hostMap) {
+          lockGuestMapUI(inc.st.hostMap);
+          if (typeof window.rebuildSelectedMap === 'function') window.rebuildSelectedMap();
+        }
         if (!isHost && inc.st.rNum && inc.st.rNum > lastGuestRoundPlayed && inc.st.wep) {
           lastGuestRoundPlayed = inc.st.rNum;
           if (typeof spinWheel === 'function') spinWheel(inc.st.wep);
@@ -169,7 +188,6 @@ window.startNewRound = function() {
   }
 };
 
-// Универсальная проверка попадания по сопернику (находит модель соперника в сцене и по координатам)
 function getEnemyCenter() {
   if (typeof enemyGroup !== 'undefined' && enemyGroup && enemyGroup.position) {
     return enemyGroup.position.clone();
@@ -204,7 +222,6 @@ window.addEventListener('mousedown', e => {
   const ray = new THREE.Raycaster();
   ray.setFromCamera(new THREE.Vector2(0, 0), camera);
 
-  // Широкий и точный хитбокс тела + головы соперника
   const enemyBox = new THREE.Box3(
     new THREE.Vector3(ePos.x - 0.55, ePos.y - 0.1, ePos.z - 0.55),
     new THREE.Vector3(ePos.x + 0.55, ePos.y + 1.95, ePos.z + 0.55)
@@ -258,12 +275,17 @@ window.sendNet = function(data) {
 };
 
 function setupDataChannel() {
-  dc.onopen = () => startOnlineMatch(false, window.selectedMap);
+  dc.onopen = () => {
+    if (isHost) {
+      try { dc.send(JSON.stringify({ type: 'map_sync', map: window.selectedMap || 'lego' })); } catch (e) {}
+    }
+    startOnlineMatch(false, window.selectedMap);
+  };
   dc.onmessage = e => {
     const msg = JSON.parse(e.data);
     if (msg.type === 'map_sync' && !isHost && msg.map) {
-      window.selectedMap = msg.map;
-      localStorage.setItem('cs_map', msg.map);
+      lockGuestMapUI(msg.map);
+      if (typeof window.rebuildSelectedMap === 'function') window.rebuildSelectedMap();
     } else if (typeof handleNetworkData === 'function') {
       handleNetworkData(msg);
     }
@@ -351,7 +373,9 @@ document.getElementById('btn-create').onclick = async () => {
   if (pollTimer) clearInterval(pollTimer);
   matchStarted = false;
   isHost = true; vsBot = false; roomCode = genRoomCode();
-  const chosenMap = window.selectedMap || localStorage.getItem('cs_map') || 'lego';
+  const mSel = document.getElementById('map-select');
+  const chosenMap = (mSel && mSel.value) || window.selectedMap || 'lego';
+  window.selectedMap = chosenMap;
 
   statusEl.style.color = '#d29922';
   statusEl.innerText = 'Создание комнаты ' + roomCode + '...';
@@ -428,7 +452,8 @@ document.getElementById('btn-join').onclick = async () => {
   }
 
   const hostMap = offer.map || 'lego';
-  statusEl.innerText = 'Комната найдена! Загружаем карту хоста...';
+  lockGuestMapUI(hostMap);
+  statusEl.innerText = 'Комната найдена! Карта хоста установлена...';
 
   if (pc) { try { pc.close(); } catch (e) {} }
   pc = new RTCPeerConnection(ICE_CFG);
