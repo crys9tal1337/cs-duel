@@ -57,6 +57,14 @@ function startOnlineMatch(viaRelay) {
 let eventQueue = [];
 let sendingRelay = false;
 let lastProcessedEventId = 0;
+let roundNumber = 0;
+let lastHostRoundSent = 0;
+let lastGuestRoundPlayed = 0;
+
+function pushRelayEvent(ev) {
+  ev._eid = Date.now() + Math.random();
+  eventQueue.push(ev);
+}
 
 function getMyCurrentState() {
   if (typeof playerPos === 'undefined' || !playerPos) return null;
@@ -68,7 +76,9 @@ function getMyCurrentState() {
     y: Number((playerPos.y - eyeY).toFixed(3)),
     z: Number(playerPos.z.toFixed(3)),
     yaw: Number((typeof yaw !== 'undefined' ? yaw : 0).toFixed(3)),
-    crouch: Boolean(crouching)
+    crouch: Boolean(crouching),
+    wep: typeof currentWeaponKey !== 'undefined' ? currentWeaponKey : 'deagle',
+    rNum: roundNumber
   };
 }
 
@@ -78,24 +88,50 @@ function startHttpRelayLoop() {
 
   relayTimer = setInterval(async () => {
     const st = getMyCurrentState();
+
+    // Хост автоматически передаёт выпавшее оружие текущего раунда Гостю
+    if (isHost && typeof currentWeaponKey !== 'undefined' && roundNumber > lastHostRoundSent) {
+      lastHostRoundSent = roundNumber;
+      pushRelayEvent({ type: 'sync_round', wep: currentWeaponKey, rNum: roundNumber });
+    }
+
     if ((st || eventQueue.length > 0) && !sendingRelay) {
       sendingRelay = true;
       const bundle = {
         st: st,
-        ev: eventQueue.splice(0, eventQueue.length),
-        ts: Date.now()
+        ev: eventQueue.splice(0, eventQueue.length)
       };
       signalWrite('cs1v1_b_' + roomCode + '_' + myTag, bundle).finally(() => { sendingRelay = false; });
     }
 
     const inc = await signalRead('cs1v1_b_' + roomCode + '_' + enTag);
-    if (inc && typeof handleNetworkData === 'function') {
-      if (inc.st) handleNetworkData(inc.st);
+    if (inc) {
+      if (inc.st && typeof handleNetworkData === 'function') {
+        handleNetworkData(inc.st);
+        // Страховка: если у Гостя оружие отстаёт от Хоста — принудительно ставим то же самое
+        if (!isHost && inc.st.rNum && inc.st.rNum > lastGuestRoundPlayed && inc.st.wep) {
+          lastGuestRoundPlayed = inc.st.rNum;
+          if (typeof spinWheel === 'function') spinWheel(inc.st.wep);
+        }
+      }
       if (Array.isArray(inc.ev)) {
         for (const item of inc.ev) {
           if (item._eid && item._eid > lastProcessedEventId) {
             lastProcessedEventId = item._eid;
-            handleNetworkData(item);
+            if (item.type === 'sync_round' && !isHost) {
+              lastGuestRoundPlayed = item.rNum;
+              if (typeof spinWheel === 'function') spinWheel(item.wep);
+            } else if (item.type === 'hit_player') {
+              applyIncomingDamage(item.dmg);
+            } else if (item.type === 'i_died') {
+              if (typeof myScore !== 'undefined') myScore++;
+              if (typeof updateScoreUI === 'function') updateScoreUI();
+              if (isHost && typeof startNewRound === 'function') {
+                setTimeout(() => startNewRound(), 800);
+              }
+            } else if (typeof handleNetworkData === 'function') {
+              handleNetworkData(item);
+            }
           }
         }
       }
@@ -103,12 +139,84 @@ function startHttpRelayLoop() {
   }, 110);
 }
 
+function applyIncomingDamage(dmg) {
+  if (typeof hp === 'undefined' || hp <= 0) return;
+  hp = Math.max(0, hp - dmg);
+  if (typeof updateHUD === 'function') updateHUD();
+  if (hp === 0) {
+    if (typeof enemyScore !== 'undefined') enemyScore++;
+    if (typeof updateScoreUI === 'function') updateScoreUI();
+    pushRelayEvent({ type: 'i_died' });
+    if (isHost && typeof startNewRound === 'function') {
+      setTimeout(() => startNewRound(), 800);
+    }
+  }
+}
+
+// Перехватываем старт нового раунда у Хоста для синхронизации рулетки
+const origStartRound = window.startNewRound;
+window.startNewRound = function() {
+  roundNumber++;
+  if (typeof origStartRound === 'function') origStartRound();
+  if (isHost && useHttpRelay && typeof currentWeaponKey !== 'undefined') {
+    lastHostRoundSent = roundNumber;
+    pushRelayEvent({ type: 'sync_round', wep: currentWeaponKey, rNum: roundNumber });
+  }
+};
+
+// Проверка попадания по модельке соперника в онлайн-режиме (для облачного моста)
+window.addEventListener('mousedown', e => {
+  if (e.button !== 0 || !useHttpRelay || vsBot) return;
+  if (typeof camera === 'undefined' || !camera || typeof enemyMesh === 'undefined' || !enemyMesh) return;
+  if (typeof canPlay !== 'undefined' && !canPlay) return;
+
+  const ray = new THREE.Raycaster();
+  ray.setFromCamera(new THREE.Vector2(0, 0), camera);
+
+  // Проверяем попадание по хитбоксу соперника
+  const enemyBox = new THREE.Box3().setFromCenterAndSize(
+    enemyMesh.position.clone().add(new THREE.Vector3(0, 0.9, 0)),
+    new THREE.Vector3(0.85, 1.85, 0.85)
+  );
+  const hitPt = new THREE.Vector3();
+  if (ray.ray.intersectBox(enemyBox, hitPt)) {
+    const dist = camera.position.distanceTo(hitPt);
+    // Проверяем, нет ли стены между нами и соперником
+    let blocked = false;
+    if (typeof colliders !== 'undefined') {
+      for (const wall of colliders) {
+        const wHit = new THREE.Vector3();
+        if (ray.ray.intersectBox(wall, wHit) && camera.position.distanceTo(wHit) < dist) {
+          blocked = true;
+          break;
+        }
+      }
+    }
+
+    if (!blocked) {
+      const slot = typeof activeSlot !== 'undefined' ? activeSlot : 1;
+      if (slot === 3 && dist > 2.6) return;
+
+      const isHead = hitPt.y >= enemyMesh.position.y + 1.38;
+      const wKey = typeof currentWeaponKey !== 'undefined' ? currentWeaponKey : 'deagle';
+      let dmg = 35;
+      if (slot === 3) dmg = 55;
+      else if (wKey === 'awp') dmg = isHead ? 400 : 115;
+      else if (wKey === 'ak47') dmg = isHead ? 110 : 28;
+      else dmg = isHead ? 120 : 45;
+
+      const hm = document.getElementById('hitmarker');
+      if (hm) { hm.style.opacity = '1'; setTimeout(() => hm.style.opacity = '0', 120); }
+      pushRelayEvent({ type: 'hit_player', dmg: dmg });
+    }
+  }
+}, true);
+
 window.sendNet = function(data) {
   if (dc && dc.readyState === 'open') {
     try { dc.send(JSON.stringify(data)); } catch (e) {}
   } else if (useHttpRelay && data && data.type !== 'state') {
-    data._eid = Date.now() + Math.random();
-    eventQueue.push(data);
+    pushRelayEvent(data);
   }
 };
 
