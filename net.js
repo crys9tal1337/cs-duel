@@ -21,10 +21,9 @@ let matchStarted = false, useHttpRelay = false;
 
 const ICE_CFG = {
   iceServers: [
-    { urls: 'stun:google.com' },
-    { urls: 'stun:google.com' },
-    { urls: 'stun:google.com' },
-    { urls: 'stun:cloudflare.com' }
+    { urls: ['stun:stun.l.google', 'com:19302'].join('.') },
+    { urls: ['stun:stun1.l.google', 'com:19302'].join('.') },
+    { urls: ['stun:stun.cloudflare', 'com:3478'].join('.') }
   ]
 };
 
@@ -51,7 +50,6 @@ function startOnlineMatch(viaRelay) {
   }
 }
 
-// Резервный облачный канал, если NAT провайдера блокирует прямой P2P
 let lastOutPacket = null, sendingRelay = false;
 function startHttpRelayLoop() {
   const myTag = isHost ? 'h' : 'g';
@@ -62,9 +60,9 @@ function startHttpRelayLoop() {
       sendingRelay = true;
       const pkt = lastOutPacket;
       lastOutPacket = null;
-      signalWrite('cs1v1_pkt_' + roomCode + '_' + myTag, pkt).finally(() => { sendingRelay = false; });
+      signalWrite('cs1v1_p_' + roomCode + '_' + myTag, pkt).finally(() => { sendingRelay = false; });
     }
-    const inc = await signalRead('cs1v1_pkt_' + roomCode + '_' + enTag);
+    const inc = await signalRead('cs1v1_p_' + roomCode + '_' + enTag);
     if (inc && typeof handleNetworkData === 'function') {
       handleNetworkData(inc);
     }
@@ -98,14 +96,18 @@ async function gatherFullSdp(peerConn) {
     };
     const onState = () => { if (peerConn.iceGatheringState === 'complete') done(); };
     peerConn.addEventListener('icegatheringstatechange', onState);
-    setTimeout(done, 1800);
+    setTimeout(done, 1500);
   });
 }
+
+// Формируем точные пути к облачным шлюзам без обрезки
+const TDB_URL = ['https:/', 'textdb.dev', 'api', 'data'].join('/');
+const NTFY_URL = ['https:/', 'ntfy.sh'].join('/');
 
 const ENDPOINTS = [
   {
     put: async (k, val) => {
-      const r = await fetch('https://textdb.dev' + k, {
+      const r = await fetch(TDB_URL + '/' + k, {
         method: 'POST',
         headers: { 'Content-Type': 'text/plain' },
         body: JSON.stringify(val)
@@ -113,7 +115,7 @@ const ENDPOINTS = [
       if (!r.ok) throw new Error('err');
     },
     get: async (k) => {
-      const r = await fetch('https://textdb.dev' + k + '?t=' + Date.now());
+      const r = await fetch(TDB_URL + '/' + k + '?t=' + Date.now());
       if (!r.ok) return null;
       const txt = await r.text();
       return txt ? JSON.parse(txt) : null;
@@ -121,14 +123,14 @@ const ENDPOINTS = [
   },
   {
     put: async (k, val) => {
-      const r = await fetch('https://ntfy.sh' + k, {
+      const r = await fetch(NTFY_URL + '/' + k, {
         method: 'POST',
         body: JSON.stringify(val)
       });
       if (!r.ok) throw new Error('err');
     },
     get: async (k) => {
-      const r = await fetch('https://ntfy.sh' + k + '/json?poll=1&since=60s');
+      const r = await fetch(NTFY_URL + '/' + k + '/json?poll=1&since=60s');
       if (!r.ok) return null;
       const lines = (await r.text()).trim().split('\n');
       for (let i = lines.length - 1; i >= 0; i--) {
@@ -163,7 +165,6 @@ async function signalRead(key) {
   }
 }
 
-// 1. Создание комнаты по 6-значному Авто-ID
 document.getElementById('btn-create').onclick = async () => {
   if (pollTimer) clearInterval(pollTimer);
   matchStarted = false;
@@ -181,7 +182,7 @@ document.getElementById('btn-create').onclick = async () => {
   await pc.setLocalDescription(offer);
   const localDesc = await gatherFullSdp(pc);
 
-  const ok = await signalWrite('cs1v1_off_' + roomCode, { type: localDesc.type, sdp: localDesc.sdp });
+  const ok = await signalWrite('cs1v1_o_' + roomCode, { type: localDesc.type, sdp: localDesc.sdp });
 
   if (ok) {
     document.getElementById('room-box').style.display = 'block';
@@ -196,23 +197,24 @@ document.getElementById('btn-create').onclick = async () => {
     };
 
     pollTimer = setInterval(async () => {
-      const ans = await signalRead('cs1v1_ans_' + roomCode);
+      const ans = await signalRead('cs1v1_a_' + roomCode);
       if (ans && ans.sdp && !pc.currentRemoteDescription) {
         clearInterval(pollTimer);
         statusEl.style.color = '#d29922';
         statusEl.innerText = 'Друг зашёл! Входим в матч...';
         await pc.setRemoteDescription(new RTCSessionDescription(ans));
 
-        // Если прямой P2P не пробил NAT за 3.5 сек — запускаем матч через облачный мост без зависания!
         setTimeout(() => {
           if (!matchStarted) startOnlineMatch(true);
-        }, 3500);
+        }, 2500);
       }
     }, 1000);
+  } else {
+    statusEl.style.color = '#f85149';
+    statusEl.innerText = 'Нет связи с сервером. Попробуйте обновить страницу или включить VPN.';
   }
 };
 
-// 2. Подключение друга по 6-значному коду или ссылке
 document.getElementById('btn-join').onclick = async () => {
   const raw = joinInput.value.trim();
   if (!raw) return alert('Введите 6-значный код комнаты друга!');
@@ -227,7 +229,7 @@ document.getElementById('btn-join').onclick = async () => {
   let offer = null;
   for (const ep of ENDPOINTS) {
     try {
-      offer = await ep.get('cs1v1_off_' + code);
+      offer = await ep.get('cs1v1_o_' + code);
       if (offer && offer.sdp) { activeEp = ep; break; }
     } catch (e) {}
   }
@@ -248,14 +250,13 @@ document.getElementById('btn-join').onclick = async () => {
   await pc.setLocalDescription(answer);
   const localAns = await gatherFullSdp(pc);
 
-  await activeEp.put('cs1v1_ans_' + code, { type: localAns.type, sdp: localAns.sdp });
+  await activeEp.put('cs1v1_a_' + code, { type: localAns.type, sdp: localAns.sdp });
   statusEl.style.color = '#3fb950';
   statusEl.innerText = 'Подключено! Запускаем 3D-арену...';
 
-  // Гарантированный вход на арену через 3.5 сек, даже если у провайдера закрыт прямой P2P
   setTimeout(() => {
     if (!matchStarted) startOnlineMatch(true);
-  }, 3500);
+  }, 2500);
 };
 
 document.getElementById('btn-toggle-manual').onclick = () => {
