@@ -8,38 +8,19 @@
   let jumpCooldown = 0;
   let shootCooldown = 1.2;
 
-  const WAYPOINTS = [
-    new THREE.Vector3(0, 0, -13),
-    new THREE.Vector3(-5, 0, -14),
-    new THREE.Vector3(5, 0, -14),
-    new THREE.Vector3(-11, 2.4, -5),
-    new THREE.Vector3(-11, 1.2, -2.4),
-    new THREE.Vector3(11, 2.4, 5),
-    new THREE.Vector3(11, 1.2, 2.4),
-    new THREE.Vector3(-3.0, 1.1, 0),
-    new THREE.Vector3(3.0, 1.1, 0),
-    new THREE.Vector3(0, 2.2, 0),
-    new THREE.Vector3(0, 0, 13)
-  ];
+  function getBlocks() {
+    return window.currentMapBlocks || [];
+  }
 
-  const BLOCKS = [
-    { minX: -2.2, maxX: 2.2, minZ: -1.8, maxZ: 1.8, topY: 2.2 },
-    { minX: -1.1, maxX: 1.1, minZ: -1.1, maxZ: 1.1, topY: 3.4 },
-    { minX: -3.8, maxX: -2.2, minZ: -1.2, maxZ: 1.2, topY: 1.1 },
-    { minX: 2.2, maxX: 3.8, minZ: -1.2, maxZ: 1.2, topY: 1.1 },
-    { minX: -12.8, maxX: -9.2, minZ: -6.8, maxZ: -3.2, topY: 2.4 },
-    { minX: -12.2, maxX: -9.8, minZ: -3.2, maxZ: -1.6, topY: 1.2 },
-    { minX: 9.2, maxX: 12.8, minZ: 3.2, maxZ: 6.8, topY: 2.4 },
-    { minX: 9.8, maxX: 12.2, minZ: 1.6, maxZ: 3.2, topY: 1.2 },
-    { minX: -6.1, maxX: -2.9, minZ: 9.4, maxZ: 10.6, topY: 1.5 },
-    { minX: 2.9, maxX: 6.1, minZ: 9.4, maxZ: 10.6, topY: 1.5 },
-    { minX: -6.1, maxX: -2.9, minZ: -10.6, maxZ: -9.4, topY: 1.5 },
-    { minX: 2.9, maxX: 6.1, minZ: -10.6, maxZ: -9.4, topY: 1.5 }
-  ];
+  function getWaypoints() {
+    return (window.currentMapWaypoints && window.currentMapWaypoints.length > 0)
+      ? window.currentMapWaypoints
+      : [new THREE.Vector3(0, 0, -12), new THREE.Vector3(-8, 0, 0), new THREE.Vector3(8, 0, 0)];
+  }
 
   function getFloorAt(x, z, curY) {
     let h = 0;
-    for (const p of BLOCKS) {
+    for (const p of getBlocks()) {
       if (x >= p.minX - 0.35 && x <= p.maxX + 0.35 && z >= p.minZ - 0.35 && z <= p.maxZ + 0.35) {
         if (curY >= p.topY - 0.35 && p.topY > h) h = p.topY;
       }
@@ -50,7 +31,7 @@
   function isBlocked(nx, nz, curY) {
     if (nx < -20.0 || nx > 20.0 || nz < -20.0 || nz > 20.0) return true;
     const r = 0.55;
-    for (const b of BLOCKS) {
+    for (const b of getBlocks()) {
       if (nx + r > b.minX && nx - r < b.maxX && nz + r > b.minZ && nz - r < b.maxZ) {
         if (b.topY > curY + 0.35) return true;
       }
@@ -58,10 +39,9 @@
     return false;
   }
 
-  // Выталкивание бота, если он оказался внутри блока
   function resolvePenetration(pos) {
     const r = 0.55;
-    for (const b of BLOCKS) {
+    for (const b of getBlocks()) {
       if (b.topY > pos.y + 0.35 && pos.x + r > b.minX && pos.x - r < b.maxX && pos.z + r > b.minZ && pos.z - r < b.maxZ) {
         const dLeft = Math.abs((pos.x + r) - b.minX);
         const dRight = Math.abs(b.maxX - (pos.x - r));
@@ -110,11 +90,12 @@
 
     const botEye = enemyTargetPos.clone().add(new THREE.Vector3(0, 1.55, 0));
     const canSee = hasLineOfSight(botEye, playerPos);
+    const wps = getWaypoints();
 
     const distToWp = Math.hypot(targetPt.x - enemyTargetPos.x, targetPt.z - enemyTargetPos.z);
     if (moveTimer <= 0 || distToWp < 1.1) {
       moveTimer = 2.6 + Math.random() * 2.2;
-      targetPt = WAYPOINTS[Math.floor(Math.random() * WAYPOINTS.length)].clone();
+      targetPt = wps[Math.floor(Math.random() * wps.length)].clone();
     }
 
     if (strafeTimer <= 0) {
@@ -142,7 +123,6 @@
     const stepX = moveDir.x * speed * dt;
     const stepZ = moveDir.z * speed * dt;
 
-    // Прыжок при приближении к ступеньке или невысокому препятствию
     const blockedAhead = isBlocked(enemyTargetPos.x + moveDir.x * 0.85, enemyTargetPos.z + moveDir.z * 0.85, enemyTargetPos.y);
     if (botGrounded && jumpCooldown <= 0 && (blockedAhead || (canSee && Math.random() < 0.015))) {
       botVelY = 8.4;
@@ -154,14 +134,14 @@
       enemyTargetPos.x += stepX;
     } else {
       strafeDir *= -1;
-      targetPt = WAYPOINTS[Math.floor(Math.random() * WAYPOINTS.length)].clone();
+      targetPt = wps[Math.floor(Math.random() * wps.length)].clone();
     }
 
     if (!isBlocked(enemyTargetPos.x, enemyTargetPos.z + stepZ, enemyTargetPos.y)) {
       enemyTargetPos.z += stepZ;
     } else {
       strafeDir *= -1;
-      targetPt = WAYPOINTS[Math.floor(Math.random() * WAYPOINTS.length)].clone();
+      targetPt = wps[Math.floor(Math.random() * wps.length)].clone();
     }
 
     resolvePenetration(enemyTargetPos);
