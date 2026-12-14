@@ -1,9 +1,12 @@
 (function() {
+  // Отключаем старые тонкие жёлтые линии выстрелов из game.js
+  window.spawnTracer = function() {};
+
   const BULLET_COLORS = {
-    default: 0x38bdf8, // Неоново-голубой трассер
-    fade:    0xff4d94, // Розовый трассер
-    asiimov: 0xf97316, // Оранжевый трассер
-    case:    0x60a5fa  // Синий плазменный трассер
+    default: 0x38bdf8,
+    fade:    0xff4d94,
+    asiimov: 0xf97316,
+    case:    0x60a5fa
   };
 
   const activeBullets = [];
@@ -61,7 +64,6 @@
     const col = BULLET_COLORS[s] || BULLET_COLORS.default;
     const wKey = typeof currentWeaponKey !== 'undefined' ? currentWeaponKey : 'deagle';
 
-    // Начальная точка — дуло оружия в правой руке (или центр при зуме AWP)
     const startPos = new THREE.Vector3();
     if (typeof isZoomed !== 'undefined' && isZoomed) {
       startPos.copy(camera.position).add(new THREE.Vector3(0, -0.05, -0.5).applyQuaternion(camera.quaternion));
@@ -69,7 +71,6 @@
       startPos.copy(camera.position).add(new THREE.Vector3(0.22, -0.15, -0.65).applyQuaternion(camera.quaternion));
     }
 
-    // Конечная точка по направлению прицела с учётом препятствий
     const ray = new THREE.Raycaster();
     ray.setFromCamera(new THREE.Vector2(0, 0), camera);
     let endPos = ray.ray.origin.clone().add(ray.ray.direction.clone().multiplyScalar(55));
@@ -83,7 +84,6 @@
       }
     }
 
-    // Объёмный вытянутый снаряд (3D-пуля с трассером)
     const bulletLen = wKey === 'awp' ? 2.4 : 1.1;
     const bulletThick = wKey === 'awp' ? 0.024 : 0.014;
     const bulletMesh = new THREE.Mesh(
@@ -95,7 +95,6 @@
     bulletMesh.lookAt(endPos);
     scene.add(bulletMesh);
 
-    // Если AWP — оставляем дополнительный энергетический луч-шлейф
     if (wKey === 'awp') {
       const dist = startPos.distanceTo(endPos);
       const beam = new THREE.Mesh(
