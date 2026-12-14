@@ -2,7 +2,7 @@
   window.selectedMap = localStorage.getItem('cs_map') || 'lego';
   window.currentMapBlocks = [];
   window.currentMapWaypoints = [];
-  let mapBuilt = false;
+  let builtForMap = '';
 
   function addBlock(x, y, z, w, h, d, color, style) {
     const mat = new THREE.MeshStandardMaterial({
@@ -40,9 +40,12 @@
   function clearArena() {
     const toRemove = [];
     scene.traverse(obj => {
-      if (obj.isMesh && obj.geometry && obj.geometry.type === 'BoxGeometry') {
-        const p = obj.geometry.parameters;
-        if (p && p.width < 20) toRemove.push(obj);
+      if (obj.isMesh && obj.geometry) {
+        if (obj.geometry.type === 'BoxGeometry' && obj.geometry.parameters && obj.geometry.parameters.width < 20) {
+          toRemove.push(obj);
+        } else if (obj.geometry.type === 'CylinderGeometry' && obj.geometry.parameters && obj.geometry.parameters.radiusTop === 0.28) {
+          toRemove.push(obj);
+        }
       }
     });
     toRemove.forEach(o => scene.remove(o));
@@ -92,17 +95,14 @@
     addBlock(-22, 3, 0, 1.2, 6, 44, sand, 'sand');
     addBlock(22, 3, 0, 1.2, 6, 44, sand, 'sand');
 
-    // Уникальная планировка Redline: открытый центр, двойные красные стенки и длинный балкон слева
     addBlock(-3.2, 0.85, -4, 3.8, 1.7, 1.1, red, 'sand');
     addBlock(3.2, 0.85, 4, 3.8, 1.7, 1.1, red, 'sand');
     addBlock(0, 1.2, 0, 2.2, 2.4, 2.2, wood, 'sand');
 
-    // Высокий снайперский балкон вдоль левой стены со ступеньками
     addBlock(-15.5, 1.1, 0, 4.2, 2.2, 14, sand, 'sand');
     addBlock(-15.5, 0.55, -8.2, 3.2, 1.1, 2.4, wood, 'sand');
     addBlock(-15.5, 0.55, 8.2, 3.2, 1.1, 2.4, wood, 'sand');
 
-    // Правый фланг: каскад грузовых ящиков
     addBlock(12, 0.8, -7, 3.6, 1.6, 3.6, wood, 'sand');
     addBlock(13, 1.5, 0, 3.2, 3.0, 3.2, sand, 'sand');
     addBlock(12, 0.8, 7, 3.6, 1.6, 3.6, wood, 'sand');
@@ -124,17 +124,14 @@
     addBlock(-22, 3, 0, 1.2, 6, 44, darkWall, 'sand');
     addBlock(22, 3, 0, 1.2, 6, 44, darkWall, 'sand');
 
-    // Неоновые световые полосы по периметру
     addBlock(0, 2.8, -21.3, 42, 0.25, 0.2, cyan, 'neon');
     addBlock(0, 2.8, 21.3, 42, 0.25, 0.2, violet, 'neon');
 
-    // Зигзагообразный центральный мост (2 этажа)
     addBlock(0, 1.0, 0, 3.6, 2.0, 9.0, darkWall, 'sand');
     addBlock(0, 2.08, 0, 3.8, 0.14, 9.2, cyan, 'neon');
     addBlock(0, 0.5, -5.6, 2.6, 1.0, 2.2, violet, 'neon');
     addBlock(0, 0.5, 5.6, 2.6, 1.0, 2.2, violet, 'neon');
 
-    // 4 высокие кибер-колонны с неоновой подсветкой
     addBlock(-9.5, 2.2, -8.5, 2.4, 4.4, 2.4, darkWall, 'sand');
     addBlock(-9.5, 2.2, -8.5, 2.55, 0.3, 2.55, cyan, 'neon');
     addBlock(9.5, 2.2, -8.5, 2.4, 4.4, 2.4, darkWall, 'sand');
@@ -145,7 +142,6 @@
     addBlock(9.5, 2.2, 8.5, 2.4, 4.4, 2.4, darkWall, 'sand');
     addBlock(9.5, 2.2, 8.5, 2.55, 0.3, 2.55, cyan, 'neon');
 
-    // Низкие энергетические щиты-укрытия на флангах
     addBlock(-15, 0.7, 0, 3.2, 1.4, 1.0, cyan, 'neon');
     addBlock(15, 0.7, 0, 3.2, 1.4, 1.0, violet, 'neon');
 
@@ -154,6 +150,15 @@
       new THREE.Vector3(-6, 0, -13), new THREE.Vector3(6, 0, 13), new THREE.Vector3(0, 0, -14)
     ];
   }
+
+  window.rebuildSelectedMap = function() {
+    if (typeof scene === 'undefined' || !scene) return;
+    const target = window.selectedMap || 'lego';
+    builtForMap = target;
+    if (target === 'mirage') buildMirageMap();
+    else if (target === 'valorant') buildValorantNeonMap();
+    else buildLegoMap();
+  };
 
   function injectMapSelector() {
     const skinSel = document.getElementById('skin-select');
@@ -167,22 +172,35 @@
         <option value="valorant">Карта: Ночная кибер-арена (Valorant)</option>
       `;
       mSel.value = window.selectedMap;
+      if (window._lockedGuestMap) {
+        mSel.disabled = true;
+        mSel.style.opacity = '0.7';
+      }
       mSel.onchange = () => {
+        if (window._lockedGuestMap) {
+          mSel.value = window.selectedMap;
+          return;
+        }
         window.selectedMap = mSel.value;
         localStorage.setItem('cs_map', mSel.value);
       };
       skinSel.insertAdjacentElement('beforebegin', mSel);
+    }
+
+    const joinInp = document.getElementById('join-input');
+    const mSel = document.getElementById('map-select');
+    if (joinInp && mSel && !window._lockedGuestMap) {
+      const hasCode = joinInp.value.trim().length > 0;
+      mSel.disabled = hasCode;
+      mSel.style.opacity = hasCode ? '0.65' : '1';
     }
   }
 
   setInterval(() => {
     injectMapSelector();
 
-    if (typeof scene !== 'undefined' && scene && !mapBuilt) {
-      mapBuilt = true;
-      if (window.selectedMap === 'mirage') buildMirageMap();
-      else if (window.selectedMap === 'valorant') buildValorantNeonMap();
-      else buildLegoMap();
+    if (typeof scene !== 'undefined' && scene && builtForMap !== (window.selectedMap || 'lego')) {
+      window.rebuildSelectedMap();
     }
 
     if (typeof ammo !== 'undefined' && typeof activeSlot !== 'undefined' && activeSlot === 1) {
@@ -209,5 +227,5 @@
         if (typeof isGrounded !== 'undefined') isGrounded = true;
       }
     }
-  }, 20);
+  }, 50);
 })();
