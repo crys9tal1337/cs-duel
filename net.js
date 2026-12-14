@@ -22,8 +22,7 @@ const ICE_CFG = {
   iceServers: [
     { urls: 'stun:google.com' },
     { urls: 'stun:google.com' },
-    { urls: 'stun:stun.yandex.ru:3478' },
-    { urls: 'stun:blackberry.com' }
+    { urls: 'stun:stun.yandex.ru:3478' }
   ]
 };
 
@@ -56,45 +55,94 @@ function setupDataChannel() {
   dc.onclose = () => alert('Соперник отключился от матча.');
 }
 
-// Подключение через публичный WebSocket-ретранслятор (работает в РФ без блокировок)
-function connectRelay(code, onReady, onMessage) {
+// Встроенный лёгкий MQTT over WebSocket клиент (работает в РФ без блокировок)
+function encodeVarLen(len) {
+  const out = [];
+  do {
+    let b = len % 128;
+    len = Math.floor(len / 128);
+    if (len > 0) b |= 128;
+    out.push(b);
+  } while (len > 0);
+  return out;
+}
+
+function buildMqttConnect(clientId) {
+  const enc = new TextEncoder();
+  const idBytes = enc.encode(clientId);
+  const vh = [0, 4, 77, 81, 84, 84, 4, 2, 0, 60];
+  const pl = [idBytes.length >> 8, idBytes.length & 255, ...idBytes];
+  return new Uint8Array([0x10, ...encodeVarLen(vh.length + pl.length), ...vh, ...pl]);
+}
+
+function buildMqttSub(topic) {
+  const tBytes = new TextEncoder().encode(topic);
+  const vh = [0, 1];
+  const pl = [tBytes.length >> 8, tBytes.length & 255, ...tBytes, 0];
+  return new Uint8Array([0x82, ...encodeVarLen(vh.length + pl.length), ...vh, ...pl]);
+}
+
+function buildMqttPub(topic, text) {
+  const enc = new TextEncoder();
+  const tBytes = enc.encode(topic);
+  const mBytes = enc.encode(text);
+  const body = [tBytes.length >> 8, tBytes.length & 255, ...tBytes, ...mBytes];
+  return new Uint8Array([0x30, ...encodeVarLen(body.length), ...body]);
+}
+
+function connectMqtt(code, onReady, onMessage) {
   if (ws) { try { ws.close(); } catch (e) {} }
-  const relays = [
-    'wss://socketsbay.com/wss/v2/1/demo/',
-    'wss://ws.postman-echo.com/raw'
+  const brokers = [
+    'wss://broker.emqx.io:8084/mqtt',
+    'wss://broker.hivemq.com:8884/mqtt'
   ];
+  const topic = 'cs1v1_perm_lego/' + code;
   let idx = 0;
 
   function tryNext() {
-    if (idx >= relays.length) {
+    if (idx >= brokers.length) {
       statusEl.style.color = '#f85149';
       statusEl.innerText = 'Авто-поиск недоступен. Используйте «Прямое подключение» ниже (работает 100% без серверов)!';
       document.getElementById('manual-box').style.display = 'block';
       return;
     }
-    const url = relays[idx++];
-    const sock = new WebSocket(url);
-    const timer = setTimeout(() => { sock.close(); tryNext(); }, 3500);
+    const url = brokers[idx++];
+    const sock = new WebSocket(url, 'mqtt');
+    sock.binaryType = 'arraybuffer';
+    const timer = setTimeout(() => { try { sock.close(); } catch (e) {} tryNext(); }, 4000);
 
     sock.onopen = () => {
-      clearTimeout(timer);
-      ws = sock;
-      onReady();
+      sock.send(buildMqttConnect('cs1v1_' + Math.random().toString(36).slice(2, 9)));
     };
+
     sock.onmessage = e => {
-      try {
-        const msg = JSON.parse(e.data);
-        if (msg && msg.room === 'CS1V1_' + code) onMessage(msg);
-      } catch (err) {}
+      const buf = new Uint8Array(e.data);
+      const type = buf[0] >> 4;
+      if (type === 2) {
+        clearTimeout(timer);
+        ws = sock;
+        sock.send(buildMqttSub(topic));
+        onReady();
+      } else if (type === 3) {
+        let pos = 1, mult = 1, rem = 0, b = 0;
+        do { b = buf[pos++]; rem += (b & 127) * mult; mult *= 128; } while ((b & 128) !== 0);
+        const tLen = (buf[pos] << 8) | buf[pos + 1];
+        const payloadBytes = buf.slice(pos + 2 + tLen);
+        try {
+          const msg = JSON.parse(new TextDecoder().decode(payloadBytes));
+          onMessage(msg);
+        } catch (err) {}
+      }
     };
+
     sock.onerror = () => { clearTimeout(timer); tryNext(); };
   }
   tryNext();
 }
 
-function sendRelay(payload) {
+function sendMqtt(payload) {
   if (ws && ws.readyState === WebSocket.OPEN) {
-    ws.send(JSON.stringify(Object.assign({ room: 'CS1V1_' + roomCode }, payload)));
+    ws.send(buildMqttPub('cs1v1_perm_lego/' + roomCode, JSON.stringify(payload)));
   }
 }
 
@@ -103,11 +151,11 @@ document.getElementById('btn-create').onclick = () => {
   statusEl.style.color = '#d29922';
   statusEl.innerText = 'Создание комнаты...';
 
-  connectRelay(roomCode, () => {
+  connectMqtt(roomCode, () => {
     document.getElementById('room-box').style.display = 'block';
     document.getElementById('room-id-text').innerText = roomCode;
     statusEl.style.color = '#3fb950';
-    statusEl.innerText = 'Комната ' + roomCode + ' создана! Ждём друга...';
+    statusEl.innerText = 'Комната ' + roomCode + ' готова! Ждём входа друга...';
 
     document.getElementById('btn-copy-link').onclick = () => {
       navigator.clipboard.writeText(location.origin + location.pathname + '?room=' + roomCode);
@@ -120,13 +168,13 @@ document.getElementById('btn-create').onclick = () => {
       statusEl.innerText = 'Друг зашёл! Устанавливаем P2P-канал...';
       pc = new RTCPeerConnection(ICE_CFG);
       pc.onicecandidate = e => {
-        if (e.candidate) sendRelay({ sender: 'host', type: 'ice', candidate: e.candidate });
+        if (e.candidate) sendMqtt({ sender: 'host', type: 'ice', candidate: e.candidate });
       };
       dc = pc.createDataChannel('game', { ordered: false, maxRetransmits: 0 });
       setupDataChannel();
       const offer = await pc.createOffer();
       await pc.setLocalDescription(offer);
-      sendRelay({ sender: 'host', type: 'offer', sdp: offer });
+      sendMqtt({ sender: 'host', type: 'offer', sdp: offer });
     } else if (msg.type === 'answer' && pc && !pc.currentRemoteDescription) {
       await pc.setRemoteDescription(new RTCSessionDescription(msg.sdp));
     } else if (msg.type === 'ice' && pc) {
@@ -142,11 +190,11 @@ document.getElementById('btn-join').onclick = () => {
   statusEl.style.color = '#d29922';
   statusEl.innerText = 'Подключение к комнате ' + code + '...';
 
-  connectRelay(code, () => {
-    sendRelay({ sender: 'guest', type: 'hello' });
+  connectMqtt(code, () => {
+    sendMqtt({ sender: 'guest', type: 'hello' });
     const retry = setInterval(() => {
       if (dc && dc.readyState === 'open') clearInterval(retry);
-      else sendRelay({ sender: 'guest', type: 'hello' });
+      else sendMqtt({ sender: 'guest', type: 'hello' });
     }, 1500);
   }, async msg => {
     if (msg.sender === 'guest') return;
@@ -155,19 +203,19 @@ document.getElementById('btn-join').onclick = () => {
       pc = new RTCPeerConnection(ICE_CFG);
       pc.ondatachannel = e => { dc = e.channel; setupDataChannel(); };
       pc.onicecandidate = e => {
-        if (e.candidate) sendRelay({ sender: 'guest', type: 'ice', candidate: e.candidate });
+        if (e.candidate) sendMqtt({ sender: 'guest', type: 'ice', candidate: e.candidate });
       };
       await pc.setRemoteDescription(new RTCSessionDescription(msg.sdp));
       const ans = await pc.createAnswer();
       await pc.setLocalDescription(ans);
-      sendRelay({ sender: 'guest', type: 'answer', sdp: ans });
+      sendMqtt({ sender: 'guest', type: 'answer', sdp: ans });
     } else if (msg.type === 'ice' && pc) {
       await pc.addIceCandidate(new RTCIceCandidate(msg.candidate)).catch(() => {});
     }
   });
 };
 
-// Прямое подключение без серверов (всегда работает в РФ на 100%)
+// Прямое подключение без серверов (всегда работает на 100%)
 document.getElementById('btn-toggle-manual').onclick = () => {
   const b = document.getElementById('manual-box');
   b.style.display = b.style.display === 'none' ? 'block' : 'none';
