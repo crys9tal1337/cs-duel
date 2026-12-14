@@ -21,70 +21,25 @@ window.drawFirstPersonWeapon = function(wg, slot, key) {
   if (slot === 3) {
     const knifePivot = new THREE.Group();
     knifePivot.name = 'knifePivot';
-    const kType = window.selectedKnife || localStorage.getItem('cs_knife') || 'm9';
 
-    if (kType === 'karambit') {
-      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.022, 0.005, 12, 24), met);
-      ring.rotation.y = Math.PI / 2;
-      ring.position.set(0, 0.042, -0.02);
+    const h1 = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.018, 0.15), met);
+    h1.name = 'bfHandleL';
+    h1.position.set(-0.011, 0.01, 0.04);
 
-      const hnd = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.11, 0.032), rub);
-      hnd.rotation.x = 0.25;
-      hnd.position.set(0, -0.015, -0.005);
+    const h2 = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.018, 0.15), met);
+    h2.name = 'bfHandleR';
+    h2.position.set(0.011, -0.01, 0.04);
 
-      const bld1 = new THREE.Mesh(new THREE.BoxGeometry(0.007, 0.075, 0.03), slv);
-      bld1.rotation.x = -0.55;
-      bld1.position.set(0, -0.085, -0.025);
+    const bld = new THREE.Mesh(new THREE.BoxGeometry(0.006, 0.024, 0.22), slv);
+    bld.position.set(0, 0.002, -0.14);
 
-      const bld2 = new THREE.Mesh(new THREE.ConeGeometry(0.016, 0.11, 4), slv);
-      bld2.rotation.x = -Math.PI / 2 - 0.35;
-      bld2.scale.x = 0.28;
-      bld2.position.set(0, -0.125, -0.085);
+    const tip = new THREE.Mesh(new THREE.ConeGeometry(0.013, 0.055, 4), slv);
+    tip.rotation.x = -Math.PI / 2;
+    tip.scale.x = 0.25;
+    tip.position.set(0, 0.002, -0.275);
 
-      knifePivot.add(ring, hnd, bld1, bld2);
-      knifePivot.position.set(-0.01, -0.01, -0.03);
-    } else if (kType === 'butterfly') {
-      const h1 = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.018, 0.15), met);
-      h1.name = 'bfHandleL';
-      h1.position.set(-0.011, 0.01, 0.04);
-
-      const h2 = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.018, 0.15), met);
-      h2.name = 'bfHandleR';
-      h2.position.set(0.011, -0.01, 0.04);
-
-      const bld = new THREE.Mesh(new THREE.BoxGeometry(0.006, 0.024, 0.22), slv);
-      bld.position.set(0, 0.002, -0.14);
-
-      const tip = new THREE.Mesh(new THREE.ConeGeometry(0.013, 0.055, 4), slv);
-      tip.rotation.x = -Math.PI / 2;
-      tip.scale.x = 0.25;
-      tip.position.set(0, 0.002, -0.275);
-
-      knifePivot.add(h1, h2, bld, tip);
-      knifePivot.position.set(0, 0, -0.02);
-    } else {
-      const hnd = new THREE.Mesh(new THREE.CylinderGeometry(0.021, 0.024, 0.15, 16), rub);
-      hnd.rotation.x = Math.PI / 2;
-      hnd.position.z = 0.02;
-
-      const pom = new THREE.Mesh(new THREE.CylinderGeometry(0.027, 0.027, 0.02, 16), slv);
-      pom.rotation.x = Math.PI / 2;
-      pom.position.z = 0.1;
-
-      const grd = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.09, 0.02), slv);
-      grd.position.z = -0.06;
-
-      const bld = new THREE.Mesh(new THREE.BoxGeometry(0.006, 0.038, 0.25), slv);
-      bld.position.set(0, 0.006, -0.19);
-
-      const tip = new THREE.Mesh(new THREE.ConeGeometry(0.019, 0.055, 4), slv);
-      tip.rotation.x = -Math.PI / 2;
-      tip.scale.x = 0.25;
-      tip.position.set(0, 0.006, -0.34);
-
-      knifePivot.add(hnd, pom, grd, bld, tip);
-      knifePivot.position.set(0, 0, -0.02);
-    }
+    knifePivot.add(h1, h2, bld, tip);
+    knifePivot.position.set(0, 0, -0.02);
 
     rHand.position.set(0.005, -0.01, 0.01);
     rKnuckle.position.set(0.005, 0.032, -0.01);
