@@ -21,9 +21,9 @@ let matchStarted = false, useHttpRelay = false;
 
 const ICE_CFG = {
   iceServers: [
-    { urls: ['stun:stun.l.google', 'com:19302'].join('.') },
-    { urls: ['stun:stun1.l.google', 'com:19302'].join('.') },
-    { urls: ['stun:stun.cloudflare', 'com:3478'].join('.') }
+    { urls: 'stun:stun.l.google.' + 'com:19302' },
+    { urls: 'stun:stun1.l.google.' + 'com:19302' },
+    { urls: 'stun:stun.cloudflare.' + 'com:3478' }
   ]
 };
 
@@ -50,30 +50,52 @@ function startOnlineMatch(viaRelay) {
   }
 }
 
-let lastOutPacket = null, sendingRelay = false;
+// Очередь пакетов для облачного канала (сохраняет и координаты, и выстрелы/раунды)
+let latestState = null;
+let eventQueue = [];
+let sendingRelay = false;
+let lastProcessedEventId = 0;
+
 function startHttpRelayLoop() {
   const myTag = isHost ? 'h' : 'g';
   const enTag = isHost ? 'g' : 'h';
 
   relayTimer = setInterval(async () => {
-    if (lastOutPacket && !sendingRelay) {
+    if ((latestState || eventQueue.length > 0) && !sendingRelay) {
       sendingRelay = true;
-      const pkt = lastOutPacket;
-      lastOutPacket = null;
-      signalWrite('cs1v1_p_' + roomCode + '_' + myTag, pkt).finally(() => { sendingRelay = false; });
+      const bundle = {
+        st: latestState,
+        ev: eventQueue.splice(0, eventQueue.length),
+        ts: Date.now()
+      };
+      signalWrite('cs1v1_b_' + roomCode + '_' + myTag, bundle).finally(() => { sendingRelay = false; });
     }
-    const inc = await signalRead('cs1v1_p_' + roomCode + '_' + enTag);
+
+    const inc = await signalRead('cs1v1_b_' + roomCode + '_' + enTag);
     if (inc && typeof handleNetworkData === 'function') {
-      handleNetworkData(inc);
+      if (inc.st) handleNetworkData(inc.st);
+      if (Array.isArray(inc.ev)) {
+        for (const item of inc.ev) {
+          if (item._eid && item._eid > lastProcessedEventId) {
+            lastProcessedEventId = item._eid;
+            handleNetworkData(item);
+          }
+        }
+      }
     }
-  }, 120);
+  }, 110);
 }
 
 window.sendNet = function(data) {
   if (dc && dc.readyState === 'open') {
     try { dc.send(JSON.stringify(data)); } catch (e) {}
   } else if (useHttpRelay) {
-    lastOutPacket = data;
+    if (data.type === 'state') {
+      latestState = data;
+    } else {
+      data._eid = Date.now() + Math.random();
+      eventQueue.push(data);
+    }
   }
 };
 
@@ -100,14 +122,13 @@ async function gatherFullSdp(peerConn) {
   });
 }
 
-// Формируем точные пути к облачным шлюзам без обрезки
-const TDB_URL = ['https:/', 'textdb.dev', 'api', 'data'].join('/');
-const NTFY_URL = ['https:/', 'ntfy.sh'].join('/');
+const TDB_BASE = 'https://' + 'textdb.dev/api/data/';
+const NTFY_BASE = 'https://' + 'ntfy.sh/';
 
 const ENDPOINTS = [
   {
     put: async (k, val) => {
-      const r = await fetch(TDB_URL + '/' + k, {
+      const r = await fetch(TDB_BASE + k, {
         method: 'POST',
         headers: { 'Content-Type': 'text/plain' },
         body: JSON.stringify(val)
@@ -115,7 +136,7 @@ const ENDPOINTS = [
       if (!r.ok) throw new Error('err');
     },
     get: async (k) => {
-      const r = await fetch(TDB_URL + '/' + k + '?t=' + Date.now());
+      const r = await fetch(TDB_BASE + k + '?t=' + Date.now());
       if (!r.ok) return null;
       const txt = await r.text();
       return txt ? JSON.parse(txt) : null;
@@ -123,14 +144,14 @@ const ENDPOINTS = [
   },
   {
     put: async (k, val) => {
-      const r = await fetch(NTFY_URL + '/' + k, {
+      const r = await fetch(NTFY_BASE + k, {
         method: 'POST',
         body: JSON.stringify(val)
       });
       if (!r.ok) throw new Error('err');
     },
     get: async (k) => {
-      const r = await fetch(NTFY_URL + '/' + k + '/json?poll=1&since=60s');
+      const r = await fetch(NTFY_BASE + k + '/json?poll=1&since=60s');
       if (!r.ok) return null;
       const lines = (await r.text()).trim().split('\n');
       for (let i = lines.length - 1; i >= 0; i--) {
@@ -211,7 +232,7 @@ document.getElementById('btn-create').onclick = async () => {
     }, 1000);
   } else {
     statusEl.style.color = '#f85149';
-    statusEl.innerText = 'Нет связи с сервером. Попробуйте обновить страницу или включить VPN.';
+    statusEl.innerText = 'Нет связи с сервером. Попробуйте обновить страницу.';
   }
 };
 
