@@ -1,5 +1,4 @@
 (function() {
-  // Отключаем старые тонкие жёлтые линии выстрелов из game.js
   window.spawnTracer = function() {};
 
   const BULLET_COLORS = {
@@ -129,6 +128,14 @@
     const now = performance.now();
     const dt = Math.min((now - lastTime) / 1000, 0.05);
     lastTime = now;
+
+    // Мгновенно удаляем старые жёлтые линии выстрелов (THREE.Line) со сцены
+    if (typeof scene !== 'undefined' && scene && typeof tracers !== 'undefined') {
+      while (tracers.length > 0) {
+        const old = tracers.pop();
+        if (old && old.mesh) scene.remove(old.mesh);
+      }
+    }
 
     if (typeof ammo !== 'undefined') {
       if (prevAmmo !== -1 && ammo < prevAmmo && (typeof activeSlot === 'undefined' || activeSlot === 1)) {
