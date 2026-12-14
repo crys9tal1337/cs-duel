@@ -1,18 +1,17 @@
 (function() {
   let botVelY = 0;
   let botGrounded = true;
-  let targetPt = new THREE.Vector3(0, 0, -10);
+  let targetPt = new THREE.Vector3(0, 0, -12);
   let moveTimer = 0;
   let strafeDir = 1;
   let strafeTimer = 0;
   let jumpCooldown = 0;
   let shootCooldown = 1.2;
 
-  // Ключевые тактические точки на карте AWP LEGO (включая башни и ступеньки)
   const WAYPOINTS = [
-    new THREE.Vector3(0, 0, -11),
-    new THREE.Vector3(-4.5, 0, -10),
-    new THREE.Vector3(4.5, 0, -10),
+    new THREE.Vector3(0, 0, -13),
+    new THREE.Vector3(-5, 0, -14),
+    new THREE.Vector3(5, 0, -14),
     new THREE.Vector3(-11, 2.4, -5),
     new THREE.Vector3(-11, 1.2, -2.4),
     new THREE.Vector3(11, 2.4, 5),
@@ -20,11 +19,10 @@
     new THREE.Vector3(-3.0, 1.1, 0),
     new THREE.Vector3(3.0, 1.1, 0),
     new THREE.Vector3(0, 2.2, 0),
-    new THREE.Vector3(0, 0, 10)
+    new THREE.Vector3(0, 0, 13)
   ];
 
-  // Координаты платформ для расчёта высоты пола бота
-  const PLATFORMS = [
+  const BLOCKS = [
     { minX: -2.2, maxX: 2.2, minZ: -1.8, maxZ: 1.8, topY: 2.2 },
     { minX: -1.1, maxX: 1.1, minZ: -1.1, maxZ: 1.1, topY: 3.4 },
     { minX: -3.8, maxX: -2.2, minZ: -1.2, maxZ: 1.2, topY: 1.1 },
@@ -41,12 +39,41 @@
 
   function getFloorAt(x, z, curY) {
     let h = 0;
-    for (const p of PLATFORMS) {
+    for (const p of BLOCKS) {
       if (x >= p.minX - 0.35 && x <= p.maxX + 0.35 && z >= p.minZ - 0.35 && z <= p.maxZ + 0.35) {
-        if (curY >= p.topY - 0.55 && p.topY > h) h = p.topY;
+        if (curY >= p.topY - 0.35 && p.topY > h) h = p.topY;
       }
     }
     return h;
+  }
+
+  function isBlocked(nx, nz, curY) {
+    if (nx < -20.0 || nx > 20.0 || nz < -20.0 || nz > 20.0) return true;
+    const r = 0.55;
+    for (const b of BLOCKS) {
+      if (nx + r > b.minX && nx - r < b.maxX && nz + r > b.minZ && nz - r < b.maxZ) {
+        if (b.topY > curY + 0.35) return true;
+      }
+    }
+    return false;
+  }
+
+  // Выталкивание бота, если он оказался внутри блока
+  function resolvePenetration(pos) {
+    const r = 0.55;
+    for (const b of BLOCKS) {
+      if (b.topY > pos.y + 0.35 && pos.x + r > b.minX && pos.x - r < b.maxX && pos.z + r > b.minZ && pos.z - r < b.maxZ) {
+        const dLeft = Math.abs((pos.x + r) - b.minX);
+        const dRight = Math.abs(b.maxX - (pos.x - r));
+        const dFront = Math.abs((pos.z + r) - b.minZ);
+        const dBack = Math.abs(b.maxZ - (pos.z - r));
+        const minD = Math.min(dLeft, dRight, dFront, dBack);
+        if (minD === dLeft) pos.x = b.minX - r;
+        else if (minD === dRight) pos.x = b.maxX + r;
+        else if (minD === dFront) pos.z = b.minZ - r;
+        else pos.z = b.maxZ + r;
+      }
+    }
   }
 
   function hasLineOfSight(fromPos, toPos) {
@@ -57,9 +84,7 @@
     const ray = new THREE.Ray(fromPos, dir);
     for (const box of colliders) {
       const hit = new THREE.Vector3();
-      if (ray.intersectBox(box, hit) && fromPos.distanceTo(hit) < dist - 0.4) {
-        return false;
-      }
+      if (ray.intersectBox(box, hit) && fromPos.distanceTo(hit) < dist - 0.4) return false;
     }
     return true;
   }
@@ -76,7 +101,6 @@
     if (typeof canPlay !== 'undefined' && !canPlay) return;
     if (typeof enemyTargetPos === 'undefined' || typeof playerPos === 'undefined') return;
 
-    // Отключаем примитивное маятниковое движение из базового game.js
     if (typeof botShootTimer !== 'undefined') botShootTimer = 99;
 
     moveTimer -= dt;
@@ -87,22 +111,18 @@
     const botEye = enemyTargetPos.clone().add(new THREE.Vector3(0, 1.55, 0));
     const canSee = hasLineOfSight(botEye, playerPos);
 
-    // Смена тактической точки на карте или башнях LEGO
     const distToWp = Math.hypot(targetPt.x - enemyTargetPos.x, targetPt.z - enemyTargetPos.z);
     if (moveTimer <= 0 || distToWp < 1.1) {
-      moveTimer = 2.8 + Math.random() * 2.5;
+      moveTimer = 2.6 + Math.random() * 2.2;
       targetPt = WAYPOINTS[Math.floor(Math.random() * WAYPOINTS.length)].clone();
     }
 
     if (strafeTimer <= 0) {
       strafeTimer = 0.55 + Math.random() * 0.7;
       strafeDir = Math.random() < 0.5 ? 1 : -1;
-      if (typeof enemyCrouch !== 'undefined') {
-        enemyCrouch = canSee && Math.random() < 0.25;
-      }
+      if (typeof enemyCrouch !== 'undefined') enemyCrouch = canSee && Math.random() < 0.25;
     }
 
-    // Вектор движения к цели + боевые стрейфы при виде игрока
     const toWp = new THREE.Vector3(targetPt.x - enemyTargetPos.x, 0, targetPt.z - enemyTargetPos.z);
     if (toWp.lengthSq() > 0.01) toWp.normalize();
 
@@ -118,22 +138,34 @@
     }
     if (moveDir.lengthSq() > 0.01) moveDir.normalize();
 
-    const speed = (typeof enemyCrouch !== 'undefined' && enemyCrouch) ? 3.8 : 6.4;
-    const nextX = Math.max(-20.2, Math.min(20.2, enemyTargetPos.x + moveDir.x * speed * dt));
-    const nextZ = Math.max(-20.2, Math.min(20.2, enemyTargetPos.z + moveDir.z * speed * dt));
+    const speed = (typeof enemyCrouch !== 'undefined' && enemyCrouch) ? 3.8 : 6.2;
+    const stepX = moveDir.x * speed * dt;
+    const stepZ = moveDir.z * speed * dt;
 
-    // Проверка препятствия впереди для автоматического прыжка на башню/ступеньку
-    const aheadFloor = getFloorAt(nextX + moveDir.x * 0.6, nextZ + moveDir.z * 0.6, enemyTargetPos.y + 1.4);
-    if (botGrounded && jumpCooldown <= 0 && (aheadFloor > enemyTargetPos.y + 0.2 || (canSee && Math.random() < 0.015))) {
-      botVelY = 8.2;
+    // Прыжок при приближении к ступеньке или невысокому препятствию
+    const blockedAhead = isBlocked(enemyTargetPos.x + moveDir.x * 0.85, enemyTargetPos.z + moveDir.z * 0.85, enemyTargetPos.y);
+    if (botGrounded && jumpCooldown <= 0 && (blockedAhead || (canSee && Math.random() < 0.015))) {
+      botVelY = 8.4;
       botGrounded = false;
-      jumpCooldown = 0.85;
+      jumpCooldown = 0.8;
     }
 
-    enemyTargetPos.x = nextX;
-    enemyTargetPos.z = nextZ;
+    if (!isBlocked(enemyTargetPos.x + stepX, enemyTargetPos.z, enemyTargetPos.y)) {
+      enemyTargetPos.x += stepX;
+    } else {
+      strafeDir *= -1;
+      targetPt = WAYPOINTS[Math.floor(Math.random() * WAYPOINTS.length)].clone();
+    }
 
-    // Гравитация и приземление на LEGO-блоки
+    if (!isBlocked(enemyTargetPos.x, enemyTargetPos.z + stepZ, enemyTargetPos.y)) {
+      enemyTargetPos.z += stepZ;
+    } else {
+      strafeDir *= -1;
+      targetPt = WAYPOINTS[Math.floor(Math.random() * WAYPOINTS.length)].clone();
+    }
+
+    resolvePenetration(enemyTargetPos);
+
     botVelY -= 20 * dt;
     enemyTargetPos.y += botVelY * dt;
     const floorY = getFloorAt(enemyTargetPos.x, enemyTargetPos.z, enemyTargetPos.y);
@@ -143,22 +175,12 @@
       botGrounded = true;
     }
 
-    // Прицеливание на игрока и стрельба с учётом укрытий
-    if (typeof enemyTargetYaw !== 'undefined') {
-      enemyTargetYaw = Math.atan2(-toPlayer.x, -toPlayer.z);
-    }
+    if (typeof enemyTargetYaw !== 'undefined') enemyTargetYaw = Math.atan2(-toPlayer.x, -toPlayer.z);
 
     if (canSee && shootCooldown <= 0 && typeof hp !== 'undefined' && hp > 0) {
       const wKey = typeof currentWeaponKey !== 'undefined' ? currentWeaponKey : 'deagle';
       shootCooldown = wKey === 'ak47' ? 0.32 : (wKey === 'awp' ? 1.65 : 0.65);
 
-      const aimEnd = playerPos.clone().add(new THREE.Vector3(
-        (Math.random() - 0.5) * 0.8,
-        (Math.random() - 0.5) * 0.6,
-        (Math.random() - 0.5) * 0.8
-      ));
-
-      if (typeof spawnTracer === 'function') spawnTracer(botEye, aimEnd);
       if (typeof window.playShotSound === 'function') window.playShotSound(wKey, 1);
 
       const hitChance = wKey === 'awp' ? 0.38 : (wKey === 'ak47' ? 0.22 : 0.28);
